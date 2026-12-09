@@ -50,6 +50,16 @@ export const SECTIONS: SectionDef[] = [
     href: "/dashboard/wagons",
     actions: ["view", "create", "update", "delete"],
   },
+  {
+    // Складские запасы — отчёт 1С «Проверка запасов». Его только смотрят:
+    // данные приходят из 1С, править их на сайте нельзя, поэтому кроме view
+    // действий нет.
+    key: "hisobot",
+    label: "Складские запасы",
+    description: "Ежедневная проверка запасов из 1С",
+    href: "/dashboard/hisobot",
+    actions: ["view"],
+  },
 ];
 
 export type Permissions = Record<string, Action[]>;

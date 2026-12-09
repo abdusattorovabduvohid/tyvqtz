@@ -4,6 +4,9 @@ import { prisma } from "./db";
 
 export const SITE_ENABLED = "site_enabled";
 export const LAST_BACKUP_AT = "last_backup_at";
+// sha256 ключа, с которым заводской сервер присылает отчёт склада из 1С.
+// Сам ключ в базе не хранится. Задаётся скриптом prisma/set-hisobot-key.mjs.
+export const HISOBOT_KEY_HASH = "hisobot_key_hash";
 
 // Значение читается почти на каждом запросе, поэтому держим его в памяти.
 // 5 секунд — компромисс: выключение сайта доходит до всех не мгновенно, но

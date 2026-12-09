@@ -416,3 +416,21 @@ model NotificationOutbox {
   @@index([nextTryAt])
   @@index([sentAt])
 }
+
+// Отчёт склада из 1С («Проверка запасов»). Одна строка — одна выгрузка.
+//
+// Файл каждое утро присылает скрипт с заводского сервера (server/yuborish.ps1)
+// в POST /api/hisobot/upload. Разобранная таблица лежит в data целиком: её
+// всегда показывают целиком и никогда не ищут по ячейкам в SQL, так что
+// раскладывать по колонкам незачем. Формат — ParsedReport из lib/hisobot.ts.
+// Старше 90 дней чистится при следующей выгрузке.
+model StockReport {
+  id             String    @id @default(cuid())
+  fileName       String
+  // когда 1С сохранила файл — по нему судим, свежий ли отчёт
+  fileModifiedAt DateTime?
+  uploadedAt     DateTime  @default(now())
+  data           Json
+
+  @@index([uploadedAt])
+}

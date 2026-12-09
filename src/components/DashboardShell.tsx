@@ -28,6 +28,7 @@ import {
   IconLayoutDashboard,
   IconClipboardList,
   IconBell,
+  IconFileSpreadsheet,
 } from "@tabler/icons-react";
 import { apiFetch } from "@/lib/client";
 import { UserProvider, type ClientUser } from "./UserContext";
@@ -48,6 +49,7 @@ const ICONS: Record<string, React.ReactNode> = {
   "wagon-types": <IconTrain size={20} />,
   stages: <IconListNumbers size={20} />,
   wagons: <IconBox size={20} />,
+  hisobot: <IconFileSpreadsheet size={20} />,
   control: <IconShieldLock size={20} />,
 };
 
