@@ -2,21 +2,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requirePermission, handleError, ApiError } from "@/lib/api";
-import { SECTIONS } from "@/lib/permissions";
-
-const sectionKeys = SECTIONS.map((s) => s.key);
-const actionEnum = z.enum(["view", "create", "update", "delete"]);
-const permsSchema = z
-  .record(z.string(), z.array(actionEnum))
-  .refine((perms) => Object.keys(perms).every((k) => sectionKeys.includes(k)), {
-    message: "Неизвестная секция в правах",
-  });
+import { permissionsSchema } from "@/lib/api-schemas";
 
 const updateSchema = z.object({
   nameUz: z.string().min(2).optional(),
   nameRu: z.string().nullable().optional(),
   isSuperAdmin: z.boolean().optional(),
-  permissions: permsSchema.optional(),
+  permissions: permissionsSchema.optional(),
 });
 
 type Params = { params: { id: string } };

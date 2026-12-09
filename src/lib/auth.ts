@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { prisma } from "./db";
-import { parsePermissions, type SessionRole } from "./permissions";
+import { parseHiddenPages, parsePermissions, type SessionRole } from "./permissions";
 import { touch } from "./presence";
 import { reportOffHoursActivity } from "./off-hours";
 
@@ -112,6 +112,7 @@ export const getCurrentUser = cache(async function getCurrentUser(): Promise<Ses
       nameUz: user.role.nameUz,
       isSuperAdmin: user.role.isSuperAdmin,
       permissions: parsePermissions(user.role.permissions),
+      hiddenPages: parseHiddenPages(user.role.permissions),
     },
   };
 });

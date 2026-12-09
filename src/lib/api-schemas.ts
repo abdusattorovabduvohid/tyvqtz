@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BASE_PAGES, HIDDEN_KEY, SECTIONS } from "./permissions";
 
 // Схемы тел запросов, которые интерфейс шлёт в API.
 //
@@ -33,3 +34,25 @@ export const creationActionSchema = z.object({
   comment: z.string().optional(),
 });
 export type CreationAction = z.infer<typeof creationActionSchema>;
+
+/**
+ * POST /api/roles, PATCH /api/roles/[id] — права роли.
+ *
+ * Ключи — секции из SECTIONS со списком действий, плюс служебный «_hidden»:
+ * базовые страницы (главная, «Мои этапы»), спрятанные у роли.
+ */
+const ACTIONS = ["view", "create", "update", "delete"];
+const SECTION_KEYS: string[] = SECTIONS.map((s) => s.key);
+const BASE_PAGE_KEYS: string[] = BASE_PAGES.map((p) => p.key);
+
+export const permissionsSchema = z
+  .record(z.string(), z.array(z.string()))
+  .refine(
+    (perms) =>
+      Object.entries(perms).every(([k, v]) =>
+        k === HIDDEN_KEY
+          ? v.every((p) => BASE_PAGE_KEYS.includes(p))
+          : SECTION_KEYS.includes(k) && v.every((a) => ACTIONS.includes(a))
+      ),
+    { message: "Неизвестная секция в правах" }
+  );

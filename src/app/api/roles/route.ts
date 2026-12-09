@@ -3,21 +3,13 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requirePermission, handleError, ApiError } from "@/lib/api";
 import { listRoles } from "@/lib/roles-list";
-import { SECTIONS } from "@/lib/permissions";
-
-const sectionKeys = SECTIONS.map((s) => s.key);
-const actionEnum = z.enum(["view", "create", "update", "delete"]);
-
-const permsSchema = z.record(z.string(), z.array(actionEnum)).refine(
-  (perms) => Object.keys(perms).every((k) => sectionKeys.includes(k)),
-  { message: "Неизвестная секция в правах" }
-);
+import { permissionsSchema } from "@/lib/api-schemas";
 
 const createSchema = z.object({
   nameUz: z.string().min(2, "Название роли минимум 2 символа"),
   nameRu: z.string().optional().nullable(),
   isSuperAdmin: z.boolean().optional().default(false),
-  permissions: permsSchema.optional().default({}),
+  permissions: permissionsSchema.optional().default({}),
 });
 
 export async function GET() {

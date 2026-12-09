@@ -1,5 +1,8 @@
+import { redirect } from "next/navigation";
 import { SimpleGrid } from "@mantine/core";
 import { prisma } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth";
+import { homeHref } from "@/lib/permissions";
 import { Page } from "@/components/Page";
 import { WagonStats } from "@/components/WagonStats";
 import { AttentionPanel } from "@/components/AttentionPanel";
@@ -14,6 +17,14 @@ import {
 
 // Главная — рабочая панель: что горит, кто что делал, где каждый вагон.
 export default async function DashboardHome() {
+  // Главную у роли могли спрятать (директору нужен только склад) — тогда
+  // «/dashboard», куда ведёт вход, отправляет на первую видимую страницу.
+  // getCurrentUser уже вызван в layout и закэширован на запрос.
+  const me = await getCurrentUser();
+  if (!me) redirect("/login");
+  const home = homeHref(me.role);
+  if (home !== "/dashboard") redirect(home);
+
   const user = { select: { firstName: true, lastName: true, middleName: true } };
 
   // Один запрос — из него считаются все четыре блока.

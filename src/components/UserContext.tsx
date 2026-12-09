@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import { can as canFn, type Action, type Permissions } from "@/lib/permissions";
+import { can as canFn, type Action, type BasePage, type Permissions } from "@/lib/permissions";
 
 export interface ClientUser {
   id: string;
@@ -15,6 +15,7 @@ export interface ClientUser {
     nameRu: string | null;
     isSuperAdmin: boolean;
     permissions: Permissions;
+    hiddenPages: BasePage[];
   };
 }
 

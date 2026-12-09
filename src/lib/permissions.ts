@@ -64,15 +64,45 @@ export const SECTIONS: SectionDef[] = [
 
 export type Permissions = Record<string, Action[]>;
 
-export function parsePermissions(raw: string | null | undefined): Permissions {
+// ─── Базовые страницы ───
+// Главная и «Мои этапы» есть у каждой роли без всяких прав. Админ может
+// спрятать их у роли — директору, например, нужен только склад, а не
+// цеховая кухня. Список спрятанных лежит в том же JSON прав под служебным
+// ключом HIDDEN_KEY: отдельная колонка в Role ради двух флажков не нужна, и
+// старые роли без этого ключа видят всё, как раньше.
+export const BASE_PAGES = [
+  { key: "dashboard", href: "/dashboard", label: "shell.home" },
+  { key: "my-stages", href: "/dashboard/my-stages", label: "shell.myStages" },
+] as const;
+export type BasePage = (typeof BASE_PAGES)[number]["key"];
+export const HIDDEN_KEY = "_hidden";
+
+const BASE_PAGE_KEYS: readonly string[] = BASE_PAGES.map((p) => p.key);
+
+function parseJson(raw: string | null | undefined): Record<string, unknown> {
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object") return parsed as Permissions;
+    if (parsed && typeof parsed === "object") return parsed as Record<string, unknown>;
   } catch {
     // ignore malformed JSON
   }
   return {};
+}
+
+// Права по секциям. Служебные ключи («_hidden») сюда не попадают — иначе
+// они выглядели бы как секция без названия.
+export function parsePermissions(raw: string | null | undefined): Permissions {
+  const out: Permissions = {};
+  for (const [k, v] of Object.entries(parseJson(raw))) {
+    if (!k.startsWith("_") && Array.isArray(v)) out[k] = v as Action[];
+  }
+  return out;
+}
+
+export function parseHiddenPages(raw: string | null | undefined): BasePage[] {
+  const v = parseJson(raw)[HIDDEN_KEY];
+  return Array.isArray(v) ? (v.filter((p) => BASE_PAGE_KEYS.includes(p)) as BasePage[]) : [];
 }
 
 export interface SessionRole {
@@ -81,6 +111,24 @@ export interface SessionRole {
   nameRu: string | null;
   isSuperAdmin: boolean;
   permissions: Permissions;
+  hiddenPages: BasePage[];
+}
+
+type VisibilityRole = Pick<SessionRole, "isSuperAdmin" | "permissions" | "hiddenPages">;
+
+// Видна ли базовая страница. Суперадмину видно всё: спрятать что-то от
+// самого себя значило бы потерять дорогу назад.
+export function pageVisible(role: Pick<SessionRole, "isSuperAdmin" | "hiddenPages">, page: BasePage): boolean {
+  return role.isSuperAdmin || !role.hiddenPages?.includes(page);
+}
+
+// Куда вести с «/dashboard»: на главную, если она видна, иначе на первую
+// видимую страницу. Если не видно вообще ничего — всё-таки главная, иначе
+// человек после входа попадал бы в бесконечную переадресацию.
+export function homeHref(role: VisibilityRole): string {
+  if (pageVisible(role, "dashboard")) return "/dashboard";
+  if (pageVisible(role, "my-stages")) return "/dashboard/my-stages";
+  return visibleSections(role)[0]?.href ?? "/dashboard";
 }
 
 // Проверка: разрешено ли действие в секции для данной роли.

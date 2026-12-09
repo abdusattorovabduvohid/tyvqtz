@@ -3,15 +3,15 @@
 import { Fragment, useMemo, useState } from "react";
 import {
   Box,
+  Card,
   Group,
-  Progress,
   SegmentedControl,
-  SimpleGrid,
   Stack,
   Table,
   Text,
   TextInput,
   Title,
+  Tooltip,
   UnstyledButton,
 } from "@mantine/core";
 import {
@@ -27,16 +27,19 @@ import type { Cell, Dec, Report } from "@/lib/hisobot";
 // LIMIT, остальное — через поиск.
 const LIMIT = 300;
 
+// Строгая гамма, как у остальных страниц сайта (см. WagonStats): белые
+// карточки, тонкие серые линии, цвет — только у того, что требует внимания.
 const C = {
-  navy: "#0f1e3d",
-  sub: "#5b6b8c",
-  muted: "#8a93a8",
-  line: "#e6eaf2",
-  lineSoft: "#eef1f6",
-  soft: "#f7f9fc",
-  low: "#e03131",
-  ok: "#2f9e44",
-  high: "#f08c00",
+  text: "var(--mantine-color-text)",
+  body: "var(--mantine-color-gray-7)",
+  dim: "var(--mantine-color-dimmed)",
+  line: "var(--mantine-color-gray-3)",
+  lineSoft: "var(--mantine-color-gray-2)",
+  soft: "var(--mantine-color-gray-0)",
+  low: "#dc2626",
+  ok: "#0d9488",
+  high: "#d97706",
+  stale: "#b45309",
 };
 
 type Status = "low" | "ok" | "high";
@@ -44,7 +47,7 @@ type Filter = "all" | Status;
 type View = "compact" | "full";
 
 const STATUS_COLOR: Record<Status, string> = { low: C.low, ok: C.ok, high: C.high };
-const STATUS_TINT: Record<Status, string> = { low: "#fff5f5", ok: "#ebfbee", high: "#fff9db" };
+const STATUSES: Status[] = ["low", "ok", "high"];
 
 const NUM: React.CSSProperties = { fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
 
@@ -80,6 +83,7 @@ function show(v: Cell, dec: Dec = null): string {
 }
 
 const num = (v: Cell) => (typeof v === "number" ? v : null);
+const str = (v: Cell) => (v === null ? "" : String(v));
 const maxDec = (a: Dec, b: Dec): Dec => (a === null || b === null ? null : Math.max(a, b));
 const round = (n: number) => Math.round(n * 1e9) / 1e9;
 
@@ -95,96 +99,7 @@ function statusOf(row: Cell[], r: Report["roles"]): Status {
   return "ok";
 }
 
-// ─── Мелкие детали ───
-
-function StatusPill({ status, label }: { status: Status; label: string }) {
-  return (
-    <Box
-      component="span"
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 6,
-        padding: "3px 10px",
-        borderRadius: 999,
-        background: STATUS_TINT[status],
-        color: STATUS_COLOR[status],
-        fontSize: 12,
-        fontWeight: 700,
-        whiteSpace: "nowrap",
-      }}
-    >
-      <Box component="span" style={{ width: 6, height: 6, borderRadius: 3, background: STATUS_COLOR[status] }} />
-      {label}
-    </Box>
-  );
-}
-
-/** Полоса заполнения: остаток относительно максимума, риска — минимум. */
-function Gauge({ rest, min, max, status, width = "100%" }: {
-  rest: number; min: number | null; max: number | null; status: Status; width?: number | string;
-}) {
-  const scale = Math.max(max ?? 0, min ?? 0, rest) || 1;
-  const fill = Math.min(100, (rest / scale) * 100);
-  const minAt = min && min > 0 ? Math.min(100, (min / scale) * 100) : null;
-  return (
-    <Box style={{ position: "relative", height: 6, width, borderRadius: 3, background: C.lineSoft }}>
-      <Box
-        style={{
-          position: "absolute", left: 0, top: 0, bottom: 0, width: `${fill}%`,
-          borderRadius: 3, background: STATUS_COLOR[status],
-        }}
-      />
-      {minAt !== null && (
-        <Box
-          style={{
-            position: "absolute", left: `calc(${minAt}% - 1px)`, top: -3, bottom: -3,
-            width: 2, borderRadius: 1, background: C.navy, opacity: 0.45,
-          }}
-        />
-      )}
-    </Box>
-  );
-}
-
-function Kpi({ label, value, hint, color, active, onClick }: {
-  label: string; value: number; hint: string; color: string; active: boolean; onClick: () => void;
-}) {
-  return (
-    <UnstyledButton
-      onClick={onClick}
-      style={{
-        background: "#fff",
-        border: `1px solid ${active ? color : C.line}`,
-        borderRadius: 16,
-        padding: "16px 18px",
-        boxShadow: active
-          ? `0 0 0 3px ${color}22`
-          : "0 1px 2px rgba(16,32,64,.04), 0 8px 24px rgba(16,32,64,.05)",
-        transition: "box-shadow .15s ease, border-color .15s ease",
-      }}
-    >
-      <Group gap={8} wrap="nowrap">
-        <Box style={{ width: 8, height: 8, borderRadius: 4, background: color, flex: "none" }} />
-        <Text size="11px" fw={700} c={C.muted} tt="uppercase" lh={1.2} style={{ letterSpacing: 0.6 }}>
-          {label}
-        </Text>
-      </Group>
-      <Text
-        mt={10}
-        fw={800}
-        lh={1}
-        c={C.navy}
-        style={{ ...NUM, fontSize: "clamp(26px, 5vw, 34px)", letterSpacing: -1 }}
-      >
-        {value}
-      </Text>
-      <Text mt={8} size="xs" c={C.sub}>
-        {hint}
-      </Text>
-    </UnstyledButton>
-  );
-}
+type T = (key: string, params?: Record<string, string | number>) => string;
 
 // ─── Страница ───
 
@@ -221,17 +136,12 @@ export function HisobotClient({ report, isToday }: { report: Report | null; isTo
   if (!report) {
     return (
       <Page>
-        <Hero title={t("hisobot.title")} kicker={t("hisobot.kicker")} />
-        <Box
-          style={{
-            background: "#fff", border: `1px solid ${C.line}`, borderRadius: 20,
-            padding: "48px 24px", textAlign: "center",
-          }}
-        >
-          <IconFileSpreadsheet size={44} color={C.muted} stroke={1.5} />
-          <Text fw={700} c={C.navy} mt="sm">{t("hisobot.empty")}</Text>
-          <Text c={C.sub} size="sm" mt={4}>{t("hisobot.emptyHint")}</Text>
-        </Box>
+        <Header title={t("hisobot.title")} subtitle={t("hisobot.kicker")} />
+        <Card p="xl" ta="center">
+          <IconFileSpreadsheet size={40} color="var(--mantine-color-gray-5)" stroke={1.5} style={{ display: "block", margin: "0 auto" }} />
+          <Text fw={600} mt="sm">{t("hisobot.empty")}</Text>
+          <Text c="dimmed" size="sm" mt={4}>{t("hisobot.emptyHint")}</Text>
+        </Card>
       </Page>
     );
   }
@@ -258,85 +168,91 @@ export function HisobotClient({ report, isToday }: { report: Report | null; isTo
 
   return (
     <Page>
-      <Hero
+      <Header
         title={t("hisobot.title")}
-        kicker={t("hisobot.kicker")}
-        meta={report.title}
+        subtitle={[t("hisobot.kicker"), ...report.title].join(" · ")}
         fresh={isToday}
         freshText={
-          isToday
-            ? t("hisobot.freshToday", { time: timeFmt.format(asOf) })
-            : t("hisobot.staleTitle")
+          isToday ? t("hisobot.freshToday", { time: timeFmt.format(asOf) }) : t("hisobot.staleTitle")
         }
-        freshSub={
-          isToday
-            ? report.fileName
-            : t("hisobot.lastAt", { date: dateTimeFmt.format(asOf) })
-        }
+        freshSub={isToday ? undefined : t("hisobot.lastAt", { date: dateTimeFmt.format(asOf) })}
       />
 
       {report.isStock && (
-        <>
-          <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
-            <Kpi
-              label={t("hisobot.kpi.total")}
+        <Card p="md" mb="md">
+          {/* wrap — на узком экране счётчики переносятся, а не режутся */}
+          <Group gap={0} align="center">
+            <Counter
               value={total}
-              hint={t("hisobot.kpi.totalHint")}
-              color={C.navy}
+              label={t("hisobot.kpi.total")}
+              color={C.text}
               active={filter === "all"}
+              divider
               onClick={() => pickFilter("all")}
             />
-            <Kpi
-              label={t("hisobot.kpi.low")}
-              value={counts.low}
-              hint={t("hisobot.share", { p: pct(counts.low) })}
-              color={C.low}
-              active={filter === "low"}
-              onClick={() => pickFilter("low")}
-            />
-            <Kpi
-              label={t("hisobot.kpi.ok")}
-              value={counts.ok}
-              hint={t("hisobot.share", { p: pct(counts.ok) })}
-              color={C.ok}
-              active={filter === "ok"}
-              onClick={() => pickFilter("ok")}
-            />
-            <Kpi
-              label={t("hisobot.kpi.high")}
-              value={counts.high}
-              hint={t("hisobot.share", { p: pct(counts.high) })}
-              color={C.high}
-              active={filter === "high"}
-              onClick={() => pickFilter("high")}
-            />
-          </SimpleGrid>
-          <Progress.Root size={8} radius="xl" mt="md" mb="lg" bg={C.lineSoft}>
-            <Progress.Section value={(counts.low / total) * 100} color={C.low} />
-            <Progress.Section value={(counts.ok / total) * 100} color={C.ok} />
-            <Progress.Section value={(counts.high / total) * 100} color={C.high} />
-          </Progress.Root>
-        </>
+            {STATUSES.map((s, i) => (
+              <Counter
+                key={s}
+                value={counts[s]}
+                label={t(`hisobot.kpi.${s}`)}
+                color={STATUS_COLOR[s]}
+                active={filter === s}
+                divider={i < STATUSES.length - 1}
+                onClick={() => pickFilter(s)}
+              />
+            ))}
+
+            {/* Полоса распределения — занимает остаток строки */}
+            {total > 0 && (
+              <Box
+                ml="lg"
+                mt={{ base: "sm", sm: 0 }}
+                style={{
+                  flex: "1 1 160px",
+                  display: "flex",
+                  height: 7,
+                  borderRadius: 999,
+                  overflow: "hidden",
+                  gap: 2,
+                  background: C.lineSoft,
+                }}
+              >
+                {STATUSES.map((s) =>
+                  counts[s] ? (
+                    <Tooltip
+                      key={s}
+                      withArrow
+                      label={`${t(`hisobot.kpi.${s}`)}: ${counts[s]} · ${t("hisobot.share", { p: pct(counts[s]) })}`}
+                    >
+                      <div
+                        className="grow-x"
+                        style={{ background: STATUS_COLOR[s], height: "100%", width: `${(counts[s] / total) * 100}%` }}
+                      />
+                    </Tooltip>
+                  ) : null
+                )}
+              </Box>
+            )}
+          </Group>
+        </Card>
       )}
 
       <Group justify="space-between" mb="sm" gap="sm" wrap="wrap">
         <TextInput
           placeholder={t("hisobot.search")}
-          leftSection={<IconSearch size={16} color={C.muted} />}
+          leftSection={<IconSearch size={16} />}
           value={query}
           onChange={(e) => setQuery(e.currentTarget.value)}
-          radius="md"
           style={{ flex: "1 1 280px", maxWidth: 460 }}
         />
         <Group gap="md" wrap="wrap">
-          <Text size="sm" c={C.sub} style={NUM}>
+          <Text size="sm" c="dimmed" style={NUM}>
             {narrowing
               ? t("hisobot.rowsFiltered", { shown: shown.length, n: total })
               : t("hisobot.rows", { n: total })}
           </Text>
           {report.isStock && (
             <SegmentedControl
-              radius="md"
               value={view}
               onChange={(v) => setView(v as View)}
               data={[
@@ -356,7 +272,7 @@ export function HisobotClient({ report, isToday }: { report: Report | null; isTo
               <Table
                 stickyHeader
                 highlightOnHover
-                verticalSpacing={12}
+                verticalSpacing={10}
                 horizontalSpacing="md"
                 borderColor={C.lineSoft}
                 fz="sm"
@@ -367,7 +283,7 @@ export function HisobotClient({ report, isToday }: { report: Report | null; isTo
                     <Th>{t("hisobot.col.item")}</Th>
                     <Th right>{t("hisobot.col.min")}</Th>
                     <Th right>{t("hisobot.col.max")}</Th>
-                    <Th right w={190}>{t("hisobot.col.rest")}</Th>
+                    <Th right w={170}>{t("hisobot.col.rest")}</Th>
                     <Th right>{t("hisobot.col.workshops")}</Th>
                     <Th right>{t("hisobot.col.warehouses")}</Th>
                     <Th>{t("hisobot.col.status")}</Th>
@@ -383,27 +299,20 @@ export function HisobotClient({ report, isToday }: { report: Report | null; isTo
                     return (
                       <Fragment key={i}>
                         <Table.Tr onClick={() => toggle(i)} style={{ cursor: "pointer" }}>
-                          <Table.Td
-                            c={C.muted}
-                            style={{ ...NUM, boxShadow: s !== "ok" ? `inset 3px 0 0 ${STATUS_COLOR[s]}` : undefined }}
-                          >
-                            {show(row[roles.num], 0)}
-                          </Table.Td>
+                          <Table.Td c="dimmed" style={NUM}>{show(row[roles.num], 0)}</Table.Td>
                           <Table.Td style={{ minWidth: 260 }}>
-                            <Text size="sm" fw={600} c={C.navy} lh={1.35}>
-                              {show(row[roles.name])}
-                            </Text>
-                            <Text size="xs" c={C.muted} mt={2}>
+                            <Text size="sm" fw={500} lh={1.35}>{show(row[roles.name])}</Text>
+                            <Text size="xs" c="dimmed" mt={2}>
                               {[show(row[roles.code]), unitOf(i)].filter(Boolean).join(" · ")}
                             </Text>
                           </Table.Td>
-                          <Table.Td ta="right" c={C.sub} style={NUM}>{show(row[roles.min], dec[roles.min])}</Table.Td>
-                          <Table.Td ta="right" c={C.sub} style={NUM}>{show(row[roles.max], dec[roles.max])}</Table.Td>
+                          <Table.Td ta="right" c={C.body} style={NUM}>{show(row[roles.min], dec[roles.min])}</Table.Td>
+                          <Table.Td ta="right" c={C.body} style={NUM}>{show(row[roles.max], dec[roles.max])}</Table.Td>
                           <Table.Td ta="right">
-                            <Text size="sm" fw={700} c={C.navy} style={NUM}>
+                            <Text size="sm" fw={600} style={NUM}>
                               {show(row[roles.rest] ?? 0, dec[roles.rest] ?? 0)}
                             </Text>
-                            <Box mt={6} ml="auto" w={150}>
+                            <Box mt={6} ml="auto" w={120}>
                               <Gauge
                                 rest={num(row[roles.rest]) ?? 0}
                                 min={num(row[roles.min])}
@@ -412,24 +321,24 @@ export function HisobotClient({ report, isToday }: { report: Report | null; isTo
                               />
                             </Box>
                           </Table.Td>
-                          <Table.Td ta="right" c={C.sub} style={NUM}>
+                          <Table.Td ta="right" c={C.body} style={NUM}>
                             {roles.workshops >= 0 ? show(row[roles.workshops], dec[roles.workshops]) : ""}
                           </Table.Td>
-                          <Table.Td ta="right" c={C.sub} style={NUM}>
+                          <Table.Td ta="right" c={C.body} style={NUM}>
                             {roles.whTotal >= 0 ? show(row[roles.whTotal], dec[roles.whTotal]) : ""}
                           </Table.Td>
-                          <Table.Td><StatusPill status={s} label={statusLabel(s)} /></Table.Td>
+                          <Table.Td><StatusMark status={s} label={statusLabel(s)} /></Table.Td>
                           <Table.Td>
                             <IconChevronDown
                               size={16}
-                              color={C.muted}
+                              color="var(--mantine-color-gray-5)"
                               style={{ transition: "transform .15s", transform: isOpen ? "rotate(180deg)" : undefined }}
                             />
                           </Table.Td>
                         </Table.Tr>
                         {isOpen && (
-                          <Table.Tr style={{ background: "#fbfcfe" }}>
-                            <Table.Td colSpan={9} style={{ padding: "6px 20px 18px 72px" }}>
+                          <Table.Tr style={{ background: C.soft }}>
+                            <Table.Td colSpan={9} style={{ padding: "10px 16px 16px 72px" }}>
                               <Breakdown report={report} i={i} status={s} t={t} />
                             </Table.Td>
                           </Table.Tr>
@@ -443,9 +352,9 @@ export function HisobotClient({ report, isToday }: { report: Report | null; isTo
                   <Table.Tfoot>
                     <Table.Tr style={{ background: C.soft }}>
                       <Table.Td />
-                      <Table.Td fw={700} c={C.navy}>{show(report.total.find((v) => v !== null) ?? null)}</Table.Td>
+                      <Table.Td fw={700}>{show(report.total.find((v) => v !== null) ?? null)}</Table.Td>
                       <Table.Td colSpan={4} />
-                      <Table.Td ta="right" fw={700} c={C.navy} style={NUM}>
+                      <Table.Td ta="right" fw={700} style={NUM}>
                         {roles.whTotal >= 0 ? show(report.total[roles.whTotal], report.totalDec?.[roles.whTotal] ?? null) : ""}
                       </Table.Td>
                       <Table.Td colSpan={2} />
@@ -457,54 +366,41 @@ export function HisobotClient({ report, isToday }: { report: Report | null; isTo
           </Box>
 
           {/* Телефон: карточки вместо таблицы */}
-          <Stack hiddenFrom="sm" gap="sm">
+          <Stack hiddenFrom="sm" gap="xs">
             {visible.map((i) => {
               const row = report.rows[i];
               const dec = report.dec[i];
               const s = statuses[i];
               const isOpen = open.has(i);
               return (
-                <Box
-                  key={i}
-                  onClick={() => toggle(i)}
-                  style={{
-                    background: "#fff",
-                    border: `1px solid ${C.line}`,
-                    borderLeft: `3px solid ${STATUS_COLOR[s]}`,
-                    borderRadius: 14,
-                    padding: "14px 14px 12px",
-                    cursor: "pointer",
-                  }}
-                >
+                <Card key={i} p="sm" shadow="none" onClick={() => toggle(i)} style={{ cursor: "pointer" }}>
                   <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
                     <Box style={{ minWidth: 0 }}>
-                      <Text size="sm" fw={700} c={C.navy} lh={1.35}>{show(row[roles.name])}</Text>
-                      <Text size="xs" c={C.muted} mt={2}>
+                      <Text size="sm" fw={600} lh={1.35}>{show(row[roles.name])}</Text>
+                      <Text size="xs" c="dimmed" mt={2}>
                         {["№ " + show(row[roles.num], 0), show(row[roles.code])].filter(Boolean).join(" · ")}
                       </Text>
                     </Box>
-                    <StatusPill status={s} label={statusLabel(s)} />
+                    <StatusMark status={s} label={statusLabel(s)} />
                   </Group>
                   <Group justify="space-between" align="flex-end" mt="sm" wrap="nowrap">
                     <Box>
-                      <Text size="11px" fw={700} c={C.muted} tt="uppercase" style={{ letterSpacing: 0.6 }}>
-                        {t("hisobot.col.rest")}
-                      </Text>
-                      <Text fw={800} c={C.navy} style={{ ...NUM, fontSize: 20, letterSpacing: -0.4 }}>
+                      <Text size="xs" c="dimmed">{t("hisobot.col.rest")}</Text>
+                      <Text fw={700} style={{ ...NUM, fontSize: 18 }}>
                         {show(row[roles.rest] ?? 0, dec[roles.rest] ?? 0)}{" "}
-                        <Text component="span" size="sm" fw={600} c={C.muted}>{unitOf(i)}</Text>
+                        <Text component="span" size="sm" fw={500} c="dimmed">{unitOf(i)}</Text>
                       </Text>
                     </Box>
                     <Box ta="right">
-                      <Text size="xs" c={C.sub} style={NUM}>
+                      <Text size="xs" c={C.body} style={NUM}>
                         {t("hisobot.col.min")}: <b>{show(row[roles.min], dec[roles.min])}</b>
                       </Text>
-                      <Text size="xs" c={C.sub} style={NUM}>
+                      <Text size="xs" c={C.body} style={NUM}>
                         {t("hisobot.col.max")}: <b>{show(row[roles.max], dec[roles.max])}</b>
                       </Text>
                     </Box>
                   </Group>
-                  <Box mt={10}>
+                  <Box mt={8}>
                     <Gauge
                       rest={num(row[roles.rest]) ?? 0}
                       min={num(row[roles.min])}
@@ -513,119 +409,129 @@ export function HisobotClient({ report, isToday }: { report: Report | null; isTo
                     />
                   </Box>
                   {isOpen && (
-                    <Box mt="md" pt="sm" style={{ borderTop: `1px dashed ${C.line}` }}>
+                    <Box mt="sm" pt="sm" style={{ borderTop: `1px solid ${C.lineSoft}` }}>
                       <Breakdown report={report} i={i} status={s} t={t} />
                     </Box>
                   )}
-                </Box>
+                </Card>
               );
             })}
             {visible.length === 0 && (
-              <Text c={C.muted} ta="center" py="lg">{t("hisobot.notFound")}</Text>
+              <Text c="dimmed" ta="center" py="lg">{t("hisobot.notFound")}</Text>
             )}
           </Stack>
         </>
       ) : (
-        <FullTable report={report} rows={visible} statuses={statuses} narrowing={narrowing} t={t} />
+        <FullTable report={report} rows={visible} narrowing={narrowing} t={t} />
       )}
 
       {rest > 0 && (
-        <Text size="sm" c={C.sub} mt="sm" ta="center">
+        <Text size="sm" c="dimmed" mt="sm" ta="center">
           {t("hisobot.more", { shown: visible.length, rest })}
         </Text>
       )}
 
-      <Text size="xs" c={C.muted} mt="md" ta="right">
+      <Text size="xs" c="dimmed" mt="md" ta="right">
         {t("hisobot.source", { file: report.fileName, date: dateTimeFmt.format(new Date(report.uploadedAt)) })}
       </Text>
     </Page>
   );
 }
 
-const str = (v: Cell) => (v === null ? "" : String(v));
+// ─── Детали ───
 
-type T = (key: string, params?: Record<string, string | number>) => string;
+/** Шапка как у остальных страниц; справа — свежесть данных. */
+function Header({ title, subtitle, fresh, freshText, freshSub }: {
+  title: string; subtitle: string; fresh?: boolean; freshText?: string; freshSub?: string;
+}) {
+  return (
+    <Group justify="space-between" align="flex-end" mb="lg" gap="sm">
+      <Stack gap={2} style={{ flex: "1 1 260px", minWidth: 0 }}>
+        <Title order={2}>{title}</Title>
+        <Text c="dimmed" size="sm">{subtitle}</Text>
+      </Stack>
+      {freshText && (
+        <Group gap={8} wrap="nowrap" align="flex-start">
+          <Box
+            mt={6}
+            style={{ width: 8, height: 8, borderRadius: 4, flex: "none", background: fresh ? C.ok : C.high }}
+          />
+          <Box>
+            <Text size="sm" fw={600} c={fresh ? C.text : C.stale}>{freshText}</Text>
+            {freshSub && <Text size="xs" c="dimmed">{freshSub}</Text>}
+          </Box>
+        </Group>
+      )}
+    </Group>
+  );
+}
 
-function Hero({ title, kicker, meta = [], fresh, freshText, freshSub }: {
-  title: string; kicker: string; meta?: string[]; fresh?: boolean; freshText?: string; freshSub?: string;
+/** Счётчик в полосе сводки: число и подпись; нажатие — фильтр таблицы. */
+function Counter({ value, label, color, active, divider, onClick }: {
+  value: number; label: string; color: string; active: boolean; divider: boolean; onClick: () => void;
 }) {
   return (
     <Box
-      mb="lg"
       style={{
-        position: "relative",
-        overflow: "hidden",
-        borderRadius: 20,
-        padding: "24px 26px",
-        color: "#fff",
-        background: "linear-gradient(135deg, #0f1e3d 0%, #1a3160 55%, #24467f 100%)",
-        boxShadow: "0 12px 32px rgba(15,30,61,.18)",
+        flex: "none",
+        padding: "2px 0",
+        borderRight: divider ? `1px solid ${C.lineSoft}` : undefined,
       }}
     >
-      {/* мягкое свечение в углу — чтобы плашка не выглядела плоской заливкой */}
+      <UnstyledButton
+        onClick={onClick}
+        aria-pressed={active}
+        px="md"
+        py={6}
+        mx={6}
+        style={{
+          display: "flex",
+          alignItems: "baseline",
+          gap: 8,
+          borderRadius: 6,
+          background: active ? "var(--mantine-color-gray-1)" : undefined,
+          transition: "background .15s ease",
+        }}
+      >
+        <Text fw={800} size="26px" c={color} lh={1} style={NUM}>{value}</Text>
+        <Text size="sm" c="dimmed">{label}</Text>
+      </UnstyledButton>
+    </Box>
+  );
+}
+
+function StatusMark({ status, label }: { status: Status; label: string }) {
+  return (
+    <Group gap={6} wrap="nowrap" style={{ flex: "none" }}>
+      <Box style={{ width: 7, height: 7, borderRadius: 4, background: STATUS_COLOR[status], flex: "none" }} />
+      <Text size="sm" fw={500} c={STATUS_COLOR[status]} style={{ whiteSpace: "nowrap" }}>{label}</Text>
+    </Group>
+  );
+}
+
+/** Полоса заполнения: остаток относительно максимума, риска — минимум. */
+function Gauge({ rest, min, max, status }: {
+  rest: number; min: number | null; max: number | null; status: Status;
+}) {
+  const scale = Math.max(max ?? 0, min ?? 0, rest) || 1;
+  const fill = Math.min(100, (rest / scale) * 100);
+  const minAt = min && min > 0 ? Math.min(100, (min / scale) * 100) : null;
+  return (
+    <Box style={{ position: "relative", height: 4, borderRadius: 2, background: C.lineSoft }}>
       <Box
         style={{
-          position: "absolute", right: -80, top: -120, width: 320, height: 320, borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(255,255,255,.12) 0%, rgba(255,255,255,0) 70%)",
-          pointerEvents: "none",
+          position: "absolute", left: 0, top: 0, bottom: 0, width: `${fill}%`,
+          borderRadius: 2, background: STATUS_COLOR[status],
         }}
       />
-      <Group justify="space-between" align="flex-start" gap="lg" wrap="wrap" style={{ position: "relative" }}>
-        <Box style={{ minWidth: 0 }}>
-          <Text size="11px" fw={700} tt="uppercase" c="rgba(255,255,255,.6)" style={{ letterSpacing: 1.4 }}>
-            {kicker}
-          </Text>
-          <Title order={2} c="#fff" mt={6} style={{ letterSpacing: -0.5 }}>
-            {title}
-          </Title>
-          {meta.length > 0 && (
-            <Group gap="xl" mt="md" wrap="wrap">
-              {meta.map((line) => {
-                const at = line.indexOf(":");
-                const label = at > 0 ? line.slice(0, at) : "";
-                const value = at > 0 ? line.slice(at + 1).trim() : line;
-                return (
-                  <Box key={line}>
-                    {label && (
-                      <Text size="11px" c="rgba(255,255,255,.55)" tt="uppercase" fw={600} style={{ letterSpacing: 0.8 }}>
-                        {label}
-                      </Text>
-                    )}
-                    <Text size="sm" fw={600} c="#fff" mt={2}>{value}</Text>
-                  </Box>
-                );
-              })}
-            </Group>
-          )}
-        </Box>
-        {freshText && (
-          <Box
-            style={{
-              background: "rgba(255,255,255,.08)",
-              border: "1px solid rgba(255,255,255,.14)",
-              borderRadius: 14,
-              padding: "10px 14px",
-              maxWidth: 320,
-            }}
-          >
-            <Group gap={8} wrap="nowrap">
-              <Box
-                style={{
-                  width: 8, height: 8, borderRadius: 4, flex: "none",
-                  background: fresh ? "#51cf66" : "#ffd43b",
-                  boxShadow: `0 0 0 4px ${fresh ? "rgba(81,207,102,.2)" : "rgba(255,212,59,.2)"}`,
-                }}
-              />
-              <Text size="sm" fw={700} c="#fff">{freshText}</Text>
-            </Group>
-            {freshSub && (
-              <Text size="xs" c="rgba(255,255,255,.6)" mt={4} style={{ wordBreak: "break-word" }}>
-                {freshSub}
-              </Text>
-            )}
-          </Box>
-        )}
-      </Group>
+      {minAt !== null && (
+        <Box
+          style={{
+            position: "absolute", left: `calc(${minAt}% - 0.5px)`, top: -2, bottom: -2,
+            width: 1, background: "var(--mantine-color-gray-6)",
+          }}
+        />
+      )}
     </Box>
   );
 }
@@ -633,18 +539,9 @@ function Hero({ title, kicker, meta = [], fresh, freshText, freshSub }: {
 /** Рамка таблицы с собственной прокруткой — внутри неё шапка остаётся на месте. */
 function Frame({ children }: { children: React.ReactNode }) {
   return (
-    <Box
-      style={{
-        background: "#fff",
-        border: `1px solid ${C.line}`,
-        borderRadius: 16,
-        boxShadow: "0 1px 2px rgba(16,32,64,.04), 0 8px 24px rgba(16,32,64,.05)",
-        overflow: "auto",
-        maxHeight: "calc(100vh - 220px)",
-      }}
-    >
+    <Card p={0} style={{ overflow: "auto", maxHeight: "calc(100vh - 220px)" }}>
       {children}
-    </Box>
+    </Card>
   );
 }
 
@@ -655,11 +552,9 @@ function Th({ children, right, w }: { children?: React.ReactNode; right?: boolea
       w={w}
       style={{
         background: C.soft,
-        color: C.muted,
-        fontSize: 11,
-        fontWeight: 700,
-        textTransform: "uppercase",
-        letterSpacing: 0.6,
+        color: C.body,
+        fontSize: 12,
+        fontWeight: 600,
         whiteSpace: "nowrap",
         borderBottom: `1px solid ${C.line}`,
       }}
@@ -673,7 +568,7 @@ function Empty({ colSpan, text }: { colSpan: number; text: string }) {
   return (
     <Table.Tr>
       <Table.Td colSpan={colSpan}>
-        <Text c={C.muted} ta="center" py="lg">{text}</Text>
+        <Text c="dimmed" ta="center" py="lg">{text}</Text>
       </Table.Td>
     </Table.Tr>
   );
@@ -710,31 +605,23 @@ function Breakdown({ report, i, status, t }: { report: Report; i: number; status
   return (
     <Box>
       {gap && (
-        <Text size="sm" fw={700} c={gap.color} mb="sm" style={NUM}>
+        <Text size="sm" fw={600} c={gap.color} mb="sm" style={NUM}>
           {gap.text}
         </Text>
       )}
-      <Text size="11px" fw={700} c={C.muted} tt="uppercase" mb={8} style={{ letterSpacing: 0.6 }}>
+      <Text size="xs" fw={600} c="dimmed" mb={6}>
         {t("hisobot.where")}
       </Text>
       {places.length === 0 ? (
-        <Text size="sm" c={C.sub}>{t("hisobot.nowhere")}</Text>
+        <Text size="sm" c={C.body}>{t("hisobot.nowhere")}</Text>
       ) : (
-        <Group gap={8} wrap="wrap">
+        <Group gap="lg" wrap="wrap" align="flex-start">
           {places.map((p) => (
-            <Box
-              key={p.label}
-              style={{
-                background: "#fff",
-                border: `1px solid ${C.line}`,
-                borderRadius: 12,
-                padding: "8px 12px",
-              }}
-            >
-              <Text size="11px" c={C.muted} lh={1.3}>{p.label}</Text>
-              <Text size="sm" fw={700} c={C.navy} style={NUM}>
+            <Box key={p.label} pl={10} style={{ borderLeft: `2px solid ${C.line}` }}>
+              <Text size="xs" c="dimmed" lh={1.3}>{p.label}</Text>
+              <Text size="sm" fw={600} style={NUM}>
                 {p.value}{" "}
-                <Text component="span" size="xs" fw={600} c={C.muted}>{unit}</Text>
+                <Text component="span" size="xs" fw={500} c="dimmed">{unit}</Text>
               </Text>
             </Box>
           ))}
@@ -745,8 +632,8 @@ function Breakdown({ report, i, status, t }: { report: Report; i: number; status
 }
 
 /** Таблица ровно как в 1С: все колонки, все склады, те же подписи и числа. */
-function FullTable({ report, rows, statuses, narrowing, t }: {
-  report: Report; rows: number[]; statuses: Status[]; narrowing: boolean; t: T;
+function FullTable({ report, rows, narrowing, t }: {
+  report: Report; rows: number[]; narrowing: boolean; t: T;
 }) {
   const colCount = report.columns.length;
   return (
@@ -754,7 +641,8 @@ function FullTable({ report, rows, statuses, narrowing, t }: {
       <Table
         stickyHeader
         highlightOnHover
-        verticalSpacing={10}
+        withColumnBorders
+        verticalSpacing={8}
         horizontalSpacing="sm"
         borderColor={C.lineSoft}
         fz="sm"
@@ -768,9 +656,9 @@ function FullTable({ report, rows, statuses, narrowing, t }: {
                 ta={report.numeric[c] ? "right" : "left"}
                 style={{
                   background: C.soft,
-                  color: C.sub,
+                  color: C.body,
                   fontSize: 12,
-                  fontWeight: 700,
+                  fontWeight: 600,
                   lineHeight: 1.3,
                   verticalAlign: "bottom",
                   borderBottom: `1px solid ${C.line}`,
@@ -785,20 +673,15 @@ function FullTable({ report, rows, statuses, narrowing, t }: {
         <Table.Tbody>
           {rows.map((i) => {
             const row = report.rows[i];
-            const s = statuses[i];
             return (
               <Table.Tr key={i}>
                 {row.map((v, c) => (
                   <Table.Td
                     key={c}
                     ta={report.numeric[c] ? "right" : "left"}
-                    c={c === report.roles.name ? C.navy : C.sub}
-                    fw={c === report.roles.name || c === report.roles.rest ? 600 : undefined}
-                    style={{
-                      ...(report.numeric[c] ? NUM : null),
-                      boxShadow:
-                        c === 0 && s && s !== "ok" ? `inset 3px 0 0 ${STATUS_COLOR[s]}` : undefined,
-                    }}
+                    c={c === report.roles.name || c === report.roles.rest ? C.text : C.body}
+                    fw={c === report.roles.name || c === report.roles.rest ? 500 : undefined}
+                    style={report.numeric[c] ? NUM : undefined}
                   >
                     {show(v, report.dec[i][c])}
                   </Table.Td>
@@ -816,7 +699,6 @@ function FullTable({ report, rows, statuses, narrowing, t }: {
                   key={c}
                   ta={report.numeric[c] ? "right" : "left"}
                   fw={700}
-                  c={C.navy}
                   style={report.numeric[c] ? NUM : undefined}
                 >
                   {show(v, report.totalDec?.[c] ?? null)}

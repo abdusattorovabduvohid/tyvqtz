@@ -28,7 +28,12 @@ import { Page, PageHeader } from "@/components/Page";
 import { useCan } from "@/components/UserContext";
 import { useI18n } from "@/components/I18nProvider";
 import { RoleFormModal, type RoleRow } from "@/components/RoleFormModal";
-import { SECTIONS, parsePermissions } from "@/lib/permissions";
+import {
+  BASE_PAGES,
+  SECTIONS,
+  parseHiddenPages,
+  parsePermissions,
+} from "@/lib/permissions";
 import { pickName } from "@/lib/i18n/translations";
 
 // Список приходит вместе со страницей — её собирает сервер.
@@ -82,11 +87,21 @@ export function RolesClient({ initialRoles }: { initialRoles: RoleRow[] }) {
     if (r.isSuperAdmin) return null;
     const perms = parsePermissions(r.permissions);
     const keys = Object.keys(perms);
+    // Спрятанные базовые страницы — видно сразу, кому что выключено.
+    const hidden = parseHiddenPages(r.permissions);
+    const hiddenBadges = BASE_PAGES.filter((p) => hidden.includes(p.key)).map((p) => (
+      <Badge key={p.key} variant="outline" color="gray" size="sm" td="line-through">
+        {t(p.label)}
+      </Badge>
+    ));
     if (keys.length === 0)
       return (
-        <Text size="xs" c="dimmed">
-          {t("roles.noAccess")}
-        </Text>
+        <Group gap={6}>
+          <Text size="xs" c="dimmed">
+            {t("roles.noAccess")}
+          </Text>
+          {hiddenBadges}
+        </Group>
       );
     return (
       <Group gap={6}>
@@ -98,6 +113,7 @@ export function RolesClient({ initialRoles }: { initialRoles: RoleRow[] }) {
             </Badge>
           );
         })}
+        {hiddenBadges}
       </Group>
     );
   }

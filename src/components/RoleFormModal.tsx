@@ -21,9 +21,13 @@ import { IconShieldCheck } from "@tabler/icons-react";
 import { apiFetch, showError } from "@/lib/client";
 import { useI18n } from "@/components/I18nProvider";
 import {
+  BASE_PAGES,
+  HIDDEN_KEY,
   SECTIONS,
+  parseHiddenPages,
   parsePermissions,
   type Action,
+  type BasePage,
   type Permissions,
 } from "@/lib/permissions";
 
@@ -53,6 +57,9 @@ export function RoleFormModal({ opened, onClose, onSaved, initial }: Props) {
   const [nameUz, setNameUz] = useState("");
   const [isSuper, setIsSuper] = useState(false);
   const [perms, setPerms] = useState<Permissions>({});
+  // Спрятанные базовые страницы (главная, «Мои этапы»). По умолчанию пусто —
+  // новая роль видит их, как и раньше.
+  const [hidden, setHidden] = useState<BasePage[]>([]);
 
   useEffect(() => {
     if (opened) {
@@ -60,8 +67,15 @@ export function RoleFormModal({ opened, onClose, onSaved, initial }: Props) {
       setNameUz(initial?.nameUz ?? "");
       setIsSuper(initial?.isSuperAdmin ?? false);
       setPerms(initial ? parsePermissions(initial.permissions) : {});
+      setHidden(initial ? parseHiddenPages(initial.permissions) : []);
     }
   }, [opened, initial]);
+
+  function togglePage(page: BasePage, visible: boolean) {
+    setHidden((prev) =>
+      visible ? prev.filter((p) => p !== page) : [...prev.filter((p) => p !== page), page]
+    );
+  }
 
   function toggle(section: string, action: Action, checked: boolean) {
     setPerms((prev) => {
@@ -101,7 +115,9 @@ export function RoleFormModal({ opened, onClose, onSaved, initial }: Props) {
         nameUz: nameUz.trim(),
         nameRu: nameRu.trim() || null,
         isSuperAdmin: isSuper,
-        permissions: isSuper ? {} : perms,
+        permissions: isSuper
+          ? {}
+          : { ...perms, ...(hidden.length ? { [HIDDEN_KEY]: hidden } : {}) },
       };
       if (editing && initial) {
         await apiFetch(`/api/roles/${initial.id}`, {
@@ -174,6 +190,25 @@ export function RoleFormModal({ opened, onClose, onSaved, initial }: Props) {
 
           {!isSuper && (
             <div className="reveal-fade">
+              <Text fw={600} size="sm" mb={2}>
+                {t("roles.basePages")}
+              </Text>
+              <Text size="xs" c="dimmed" mb="xs">
+                {t("roles.basePagesDesc")}
+              </Text>
+              <Card p="sm" withBorder mb="md">
+                <Group gap="xl">
+                  {BASE_PAGES.map((p) => (
+                    <Switch
+                      key={p.key}
+                      label={t(p.label)}
+                      checked={!hidden.includes(p.key)}
+                      onChange={(e) => togglePage(p.key, e.currentTarget.checked)}
+                    />
+                  ))}
+                </Group>
+              </Card>
+
               <Text fw={600} size="sm" mb="xs">
                 {t("roles.matrixTitle")}
               </Text>

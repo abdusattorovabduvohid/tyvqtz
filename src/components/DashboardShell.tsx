@@ -39,6 +39,7 @@ import { LanguageSwitcher } from "./LanguageSwitcher";
 import { Logo } from "./Logo";
 import { pickName } from "@/lib/i18n/translations";
 import { revealDelay } from "@/lib/anim";
+import { BASE_PAGES, pageVisible } from "@/lib/permissions";
 
 const ICONS: Record<string, React.ReactNode> = {
   dashboard: <IconLayoutDashboard size={20} />,
@@ -82,11 +83,16 @@ export function DashboardShell({
     return t(`sections.${key}`);
   };
 
+  // Главная и «Мои этапы» есть у всех, но админ может спрятать их у роли
+  // (lib/permissions.ts → BASE_PAGES).
   // Уведомления — личная настройка, права на неё не нужны: пункт есть у всех.
   // Раздел целиком выключается флагом в lib/features.ts.
   const items: NavItem[] = [
-    { key: "dashboard", label: "", href: "/dashboard" },
-    { key: "my-stages", label: "", href: "/dashboard/my-stages" },
+    ...BASE_PAGES.filter((p) => pageVisible(user.role, p.key)).map((p) => ({
+      key: p.key as string,
+      label: "",
+      href: p.href as string,
+    })),
     ...nav,
     ...(NOTIFICATIONS_UI_ENABLED
       ? [{ key: "notifications", label: "", href: "/dashboard/notifications" }]
