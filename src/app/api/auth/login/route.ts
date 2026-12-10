@@ -121,8 +121,8 @@ export async function POST(req: Request) {
     // Пароль верный, но устройство не одобрено — не пускаем. Открытую сессию
     // хозяина учётки на его обычном телефоне не трогаем: если это ложная
     // тревога (почистил браузер), работа не встанет.
-    const deviceId = deviceIdFromCookie();
-    setDeviceCookie(deviceId);
+    const deviceId = await deviceIdFromCookie();
+    await setDeviceCookie(deviceId);
     const verdict = await checkDevice(user.id, deviceId, info, {
       alwaysAllow: user.role.isSuperAdmin,
     });

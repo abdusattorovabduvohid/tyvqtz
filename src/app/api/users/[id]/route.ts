@@ -16,15 +16,16 @@ const updateSchema = z.object({
   isActive: z.boolean().optional(),
 });
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 export async function PATCH(req: Request, { params }: Params) {
+  const { id } = await params;
   try {
     const me = await requirePermission("users", "update");
     const body = await req.json();
     const data = updateSchema.parse(body);
 
-    const existing = await prisma.user.findUnique({ where: { id: params.id } });
+    const existing = await prisma.user.findUnique({ where: { id } });
     if (!existing) throw new ApiError(404, "Пользователь не найден");
 
     // Логин меняем только когда он действительно другой: иначе проверка
@@ -42,7 +43,7 @@ export async function PATCH(req: Request, { params }: Params) {
     const credentialsChanged = loginChanged || Boolean(data.password);
 
     const user = await prisma.user.update({
-      where: { id: params.id },
+      where: { id },
       data: {
         login: loginChanged ? login : undefined,
         ...(credentialsChanged
@@ -85,9 +86,10 @@ export async function PATCH(req: Request, { params }: Params) {
 }
 
 export async function DELETE(_req: Request, { params }: Params) {
+  const { id } = await params;
   try {
     await requirePermission("users", "delete");
-    await prisma.user.delete({ where: { id: params.id } });
+    await prisma.user.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch (err) {
     return handleError(err);

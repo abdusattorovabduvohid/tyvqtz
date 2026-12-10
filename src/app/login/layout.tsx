@@ -7,8 +7,8 @@ import { siteUrl } from "@/lib/site";
 //
 // Своё описание странице нужно потому, что именно её видит поиск: «/»
 // редиректит на /login, и в выдачу попадает этот адрес, а не корень.
-export function generateMetadata(): Metadata {
-  const ru = getLang() === "ru";
+export async function generateMetadata(): Promise<Metadata> {
+  const ru = (await getLang()) === "ru";
   return {
     title: ru ? "Вход в систему — TYVQTZ" : "Tizimga kirish — TYVQTZ",
     description: ru
@@ -18,12 +18,12 @@ export function generateMetadata(): Metadata {
   };
 }
 
-export default function LoginLayout({
+export default async function LoginLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const ru = getLang() === "ru";
+  const ru = (await getLang()) === "ru";
   const factory = ru
     ? "АО «Ташкентский завод по строительству и ремонту пассажирских вагонов»"
     : "«Toshkent yo‘lovchi vagonlarini qurish va ta’mirlash zavodi» AJ";

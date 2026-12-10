@@ -15,15 +15,15 @@ const COOKIE_NAME = "device";
 const MAX_AGE_S = 400 * 24 * 60 * 60;
 
 /** id устройства из куки; нет куки — выдаём новый. */
-export function deviceIdFromCookie(): string {
-  return cookies().get(COOKIE_NAME)?.value || randomUUID();
+export async function deviceIdFromCookie(): Promise<string> {
+  return (await cookies()).get(COOKIE_NAME)?.value || randomUUID();
 }
 
 // Кладём куку при каждой попытке входа, в том числе отклонённой: иначе
 // каждая попытка с одного и того же чужого телефона заводила бы в панели
 // новую строку и новое сообщение в телеграм.
-export function setDeviceCookie(deviceId: string) {
-  cookies().set(COOKIE_NAME, deviceId, {
+export async function setDeviceCookie(deviceId: string) {
+  (await cookies()).set(COOKIE_NAME, deviceId, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",

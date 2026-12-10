@@ -8,7 +8,7 @@ import { computeApproval } from "@/lib/wagon";
 import { stageWorkdays } from "@/lib/format";
 import { notifyUsers, notifyUsersAndGroup, personName } from "@/lib/notify";
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 // Пересчёт статуса позиции по подписям. День принят, когда его подписали
 // ВСЕ назначенные; позиция готова, когда приняты все её дни.
@@ -142,6 +142,7 @@ async function notifyAfterSignoff(
 }
 
 export async function PATCH(req: Request, { params }: Params) {
+  const { id } = await params;
   try {
     const user = await requireUser();
     const { action, comment, dayIndex, decision } = stageActionSchema.parse(
@@ -149,7 +150,7 @@ export async function PATCH(req: Request, { params }: Params) {
     );
 
     const stage = await prisma.wagonStage.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: { assignments: true, wagon: { select: { creationStatus: true } } },
     });
     if (!stage) throw new ApiError(404, "Этап не найден");

@@ -19,7 +19,7 @@ export default async function OfflinePage() {
   const user = await getCurrentUser();
   if ((await isSiteEnabled()) || user?.role.isSuperAdmin) redirect("/dashboard");
 
-  const ru = getLang() === "ru";
+  const ru = (await getLang()) === "ru";
 
   return (
     <Box

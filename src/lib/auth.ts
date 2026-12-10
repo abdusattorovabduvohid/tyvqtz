@@ -48,7 +48,7 @@ export async function createSessionToken(
 
 export async function setSessionCookie(userId: string, tokenVersion = 0) {
   const token = await createSessionToken(userId, tokenVersion);
-  cookies().set(COOKIE_NAME, token, {
+  (await cookies()).set(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -57,8 +57,8 @@ export async function setSessionCookie(userId: string, tokenVersion = 0) {
   });
 }
 
-export function clearSessionCookie() {
-  cookies().delete(COOKIE_NAME);
+export async function clearSessionCookie() {
+  (await cookies()).delete(COOKIE_NAME);
 }
 
 // Текущий пользователь сессии с актуальными правами роли (из БД).
@@ -69,7 +69,7 @@ export function clearSessionCookie() {
 // переход. cache() живёт ровно один запрос, поэтому свежесть прав и отзыв
 // сессии не страдают.
 export const getCurrentUser = cache(async function getCurrentUser(): Promise<SessionUser | null> {
-  const token = cookies().get(COOKIE_NAME)?.value;
+  const token = (await cookies()).get(COOKIE_NAME)?.value;
   if (!token) return null;
 
   let userId: string;

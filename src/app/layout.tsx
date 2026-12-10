@@ -45,8 +45,8 @@ export const viewport: Viewport = {
 //
 // Заголовок держим короче ~60 знаков — Google обрезает длиннее; полное
 // официальное имя вынесено в description, там места больше.
-export function generateMetadata(): Metadata {
-  const lang = getLang();
+export async function generateMetadata(): Promise<Metadata> {
+  const lang = await getLang();
   const ru = lang === "ru";
   const title = ru
     ? "TYVQTZ — внутренняя система Ташкентского вагонного завода"
@@ -96,12 +96,12 @@ export function generateMetadata(): Metadata {
   };
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const lang = getLang();
+  const lang = await getLang();
   return (
     <html lang={lang} {...mantineHtmlProps}>
       <head>

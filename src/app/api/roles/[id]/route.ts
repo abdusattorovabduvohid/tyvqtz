@@ -11,12 +11,13 @@ const updateSchema = z.object({
   permissions: permissionsSchema.optional(),
 });
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 export async function GET(_req: Request, { params }: Params) {
+  const { id } = await params;
   try {
     await requirePermission("roles", "view");
-    const role = await prisma.role.findUnique({ where: { id: params.id } });
+    const role = await prisma.role.findUnique({ where: { id } });
     if (!role) throw new ApiError(404, "Роль не найдена");
     return NextResponse.json({ role });
   } catch (err) {
@@ -25,16 +26,17 @@ export async function GET(_req: Request, { params }: Params) {
 }
 
 export async function PATCH(req: Request, { params }: Params) {
+  const { id } = await params;
   try {
     await requirePermission("roles", "update");
     const body = await req.json();
     const data = updateSchema.parse(body);
 
-    const existing = await prisma.role.findUnique({ where: { id: params.id } });
+    const existing = await prisma.role.findUnique({ where: { id } });
     if (!existing) throw new ApiError(404, "Роль не найдена");
 
     const role = await prisma.role.update({
-      where: { id: params.id },
+      where: { id },
       data: {
         nameRu: data.nameRu,
         nameUz: data.nameUz,
@@ -63,13 +65,14 @@ export async function PATCH(req: Request, { params }: Params) {
 }
 
 export async function DELETE(_req: Request, { params }: Params) {
+  const { id } = await params;
   try {
     await requirePermission("roles", "delete");
-    const inUse = await prisma.user.count({ where: { roleId: params.id } });
+    const inUse = await prisma.user.count({ where: { roleId: id } });
     if (inUse > 0) {
       throw new ApiError(409, "Роль назначена пользователям — нельзя удалить");
     }
-    await prisma.role.delete({ where: { id: params.id } });
+    await prisma.role.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch (err) {
     return handleError(err);

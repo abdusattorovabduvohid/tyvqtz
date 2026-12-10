@@ -11,13 +11,14 @@ export const dynamic = "force-dynamic";
 export default async function WagonDetailPage({
   params,
 }: {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (!can(user.role, "wagons", "view")) redirect("/dashboard");
 
-  const data = await getWagonDetail(params.id);
+  const { id } = await params;
+  const data = await getWagonDetail(id);
   if (!data) notFound();
 
   return <WagonDetailClient initial={data} />;

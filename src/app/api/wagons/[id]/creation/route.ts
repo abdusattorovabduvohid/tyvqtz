@@ -6,16 +6,17 @@ import { creationActionSchema } from "@/lib/api-schemas";
 import { can } from "@/lib/permissions";
 import { notifyUsers, notifyUsersAndGroup, personName } from "@/lib/notify";
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 // 1-я фаза: согласование СОЗДАНИЯ вагона (по очереди).
 export async function PATCH(req: Request, { params }: Params) {
+  const { id } = await params;
   try {
     const user = await requireUser();
     const { action, comment } = creationActionSchema.parse(await req.json());
 
     const wagon = await prisma.wagon.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: { creationApprovals: true },
     });
     if (!wagon) throw new ApiError(404, "Вагон не найден");

@@ -8,20 +8,21 @@ const updateSchema = z.object({
   nameRu: z.string().optional().nullable(),
 });
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 export async function PATCH(req: Request, { params }: Params) {
+  const { id } = await params;
   try {
     await requirePermission("wagon-types", "update");
     const { nameRu, nameUz } = updateSchema.parse(await req.json());
 
     const dup = await prisma.wagonType.findFirst({
-      where: { nameUz, NOT: { id: params.id } },
+      where: { nameUz, NOT: { id } },
     });
     if (dup) throw new ApiError(409, "Такой тип уже существует");
 
     const type = await prisma.wagonType.update({
-      where: { id: params.id },
+      where: { id },
       data: { nameUz, nameRu: nameRu || null },
     });
     return NextResponse.json({ type });
@@ -37,13 +38,14 @@ export async function PATCH(req: Request, { params }: Params) {
 }
 
 export async function DELETE(_req: Request, { params }: Params) {
+  const { id } = await params;
   try {
     await requirePermission("wagon-types", "delete");
-    const inUse = await prisma.wagon.count({ where: { wagonTypeId: params.id } });
+    const inUse = await prisma.wagon.count({ where: { wagonTypeId: id } });
     if (inUse > 0) {
       throw new ApiError(409, "Тип используется вагонами — нельзя удалить");
     }
-    await prisma.wagonType.delete({ where: { id: params.id } });
+    await prisma.wagonType.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch (err) {
     return handleError(err);

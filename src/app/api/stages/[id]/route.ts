@@ -17,23 +17,24 @@ const updateSchema = z.object({
   works: worksSchema.optional(),
 });
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 export async function PATCH(req: Request, { params }: Params) {
+  const { id } = await params;
   try {
     await requirePermission("stages", "update");
     const { works, ...rest } = updateSchema.parse(await req.json());
 
     if (rest.number !== undefined) {
       const dup = await prisma.stage.findFirst({
-        where: { number: rest.number, NOT: { id: params.id } },
+        where: { number: rest.number, NOT: { id } },
       });
       if (dup) throw new ApiError(409, `Позиция №${rest.number} уже существует`);
     }
 
     if (!works) {
       const stage = await prisma.stage.update({
-        where: { id: params.id },
+        where: { id },
         data: rest,
         include: { works: { orderBy: { number: "asc" } } },
       });
@@ -45,12 +46,12 @@ export async function PATCH(req: Request, { params }: Params) {
     // её последний день (колонка «День»), поэтому пересчитываем его здесь же.
     const rows = numberWorks(works);
     const [, , stage] = await prisma.$transaction([
-      prisma.stageWork.deleteMany({ where: { stageId: params.id } }),
+      prisma.stageWork.deleteMany({ where: { stageId: id } }),
       prisma.stageWork.createMany({
-        data: rows.map((w) => ({ ...w, stageId: params.id })),
+        data: rows.map((w) => ({ ...w, stageId: id })),
       }),
       prisma.stage.update({
-        where: { id: params.id },
+        where: { id },
         data: { ...rest, durationSeconds: worksToDurationSeconds(rows) },
         include: { works: { orderBy: { number: "asc" } } },
       }),
@@ -68,9 +69,10 @@ export async function PATCH(req: Request, { params }: Params) {
 }
 
 export async function DELETE(_req: Request, { params }: Params) {
+  const { id } = await params;
   try {
     await requirePermission("stages", "delete");
-    await prisma.stage.delete({ where: { id: params.id } });
+    await prisma.stage.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch (err) {
     return handleError(err);
