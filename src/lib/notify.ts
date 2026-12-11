@@ -433,6 +433,20 @@ export async function notifyUsers(
   }
 }
 
+// Только телеграм, без push: для длинных сводок (склад), которые в шторке
+// телефона всё равно обрезаются до двух строк. Очередь повторов — как у всех.
+export async function notifyTelegram(
+  userIds: string[],
+  payload: NotifyPayload
+): Promise<void> {
+  if (!NOTIFICATIONS_ENABLED) return;
+  try {
+    await sendTelegram(Array.from(new Set(userIds)), payload);
+  } catch (err) {
+    console.error("notifyTelegram", err);
+  }
+}
+
 // Уведомить всех + общий чат: события уровня завода (создан вагон и т.п.).
 export async function notifyUsersAndGroup(
   userIds: (string | null | undefined)[],

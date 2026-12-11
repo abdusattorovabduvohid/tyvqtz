@@ -114,6 +114,12 @@ const ru: Dict = {
   "hisobot.rowsFiltered": "Найдено {shown} из {n}",
   "hisobot.more": "Показаны первые {shown}. Остальные {rest} — через поиск.",
   "hisobot.notFound": "Ничего не найдено",
+  "hisobot.tg.link": "Получать в Telegram",
+  "hisobot.tg.linked": "Сводка приходит в Telegram",
+  "hisobot.tg.linkedHint":
+    "Когда приходит новый отчёт, бот пишет, что закончилось, ушло ниже минимума или выше максимума. Отключить — команда /stop в боте.",
+  "hisobot.tg.howto":
+    "В Telegram откроется бот — нажмите «Start». Потом вернитесь сюда.",
 
   // действия прав
   "action.view": "Просмотр",
@@ -657,6 +663,12 @@ const uz: Dict = {
   "hisobot.rowsFiltered": "{n} tadan {shown} ta topildi",
   "hisobot.more": "Birinchi {shown} tasi ko‘rsatildi. Qolgan {rest} tasi — qidiruv orqali.",
   "hisobot.notFound": "Hech narsa topilmadi",
+  "hisobot.tg.link": "Telegramda olish",
+  "hisobot.tg.linked": "Telegramga keladi",
+  "hisobot.tg.linkedHint":
+    "Yangi hisobot kelganda bot nima tugagani, minimumdan kam yoki maksimumdan oshganini yozadi. O‘chirish — botga /stop yozing.",
+  "hisobot.tg.howto":
+    "Telegramda bot ochiladi — «Start» ni bosing. Keyin shu sahifaga qayting.",
 
   "action.view": "Ko‘rish",
   "action.create": "Yaratish",

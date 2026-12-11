@@ -22,6 +22,7 @@ import {
 import { Page } from "@/components/Page";
 import { useI18n } from "@/components/I18nProvider";
 import type { Cell, Dec, Report } from "@/lib/hisobot";
+import { TelegramLink } from "./TelegramLink";
 
 // Тысячи строк на слабом телефоне рисуются секундами. Показываем первые
 // LIMIT, остальное — через поиск.
@@ -103,7 +104,12 @@ type T = (key: string, params?: Record<string, string | number>) => string;
 
 // ─── Страница ───
 
-export function HisobotClient({ report, isToday }: { report: Report | null; isToday: boolean }) {
+export function HisobotClient({ report, isToday, telegram }: {
+  report: Report | null;
+  isToday: boolean;
+  /** null — бот на сервере не настроен, кнопку не показываем. */
+  telegram: { linked: boolean } | null;
+}) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -258,6 +264,7 @@ export function HisobotClient({ report, isToday }: { report: Report | null; isTo
               ]}
             />
           )}
+          {report.isStock && telegram && <TelegramLink linked={telegram.linked} />}
         </Group>
       </Group>
 

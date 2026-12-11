@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { isValidUploadKey, parseReport, saveReport } from "@/lib/hisobot";
+import { alertStockReport } from "@/lib/hisobot-alert";
 
 // Приём отчёта склада из 1С.
 //
@@ -60,8 +61,9 @@ export async function POST(req: Request) {
   const modRaw = req.headers.get("x-file-modified");
   const mod = modRaw ? new Date(modRaw) : null;
 
+  let saved;
   try {
-    await saveReport(
+    saved = await saveReport(
       { fileName, fileModifiedAt: mod && !Number.isNaN(mod.getTime()) ? mod : null },
       parsed
     );
@@ -69,6 +71,10 @@ export async function POST(req: Request) {
     console.error("hisobot save failed", err);
     return fail(500, "Saqlab bo'lmadi");
   }
+
+  // Сводку в телеграм шлём уже после ответа: скрипту на заводе незачем ждать
+  // телеграм, а его сбой не должен превращать принятый отчёт в ошибку.
+  after(() => alertStockReport(saved, parsed));
 
   return NextResponse.json({ ok: true, rows: parsed.rows.length });
 }
