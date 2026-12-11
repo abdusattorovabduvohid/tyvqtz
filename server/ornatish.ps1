@@ -11,7 +11,9 @@
 
 $ErrorActionPreference = "Stop"
 $here     = $PSScriptRoot
-$dest     = "C:\hisobot"
+# Системный диск — обычно C:, но на сервере он бывает другим или спрятан
+# из «Этого компьютера» политикой; путь от этого не зависит.
+$dest     = "$env:SystemDrive\hisobot"
 $taskName = "Hisobot yuborish"
 $time     = "08:57"
 
