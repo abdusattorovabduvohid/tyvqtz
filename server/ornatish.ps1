@@ -5,9 +5,11 @@
 #   1. спрашивает папку, куда 1С сохраняет отчёт;
 #   2. кладёт yuborish.ps1 и kalit.txt в C:\hisobot и закрывает папку от
 #      всех, кроме администраторов и SYSTEM;
-#   3. создаёт задание «Hisobot yuborish» — каждый день в 08:57 от SYSTEM;
+#   3. создаёт задание «Hisobot yuborish» от SYSTEM: каждый день с 07:00 до
+#      19:00 каждые 5 минут. Новый отчёт 1С уходит на сайт в течение 5 минут;
 #   4. сразу делает пробную отправку и показывает результат.
-# Повторный запуск безопасен: файлы и задание просто перезапишутся.
+# Повторный запуск безопасен: файлы и задание просто перезапишутся, а память
+# об уже отправленном файле (yuborilgan.txt) остаётся — повторно он не уйдёт.
 
 $ErrorActionPreference = "Stop"
 $here     = $PSScriptRoot
@@ -15,7 +17,9 @@ $here     = $PSScriptRoot
 # из «Этого компьютера» политикой; путь от этого не зависит.
 $dest     = "$env:SystemDrive\hisobot"
 $taskName = "Hisobot yuborish"
-$time     = "08:57"
+$from     = "07:00"   # первая проверка за день
+$hours    = 12        # сколько часов проверять (до 19:00)
+$every    = 5         # раз в сколько минут
 
 function Say($text, $color = "Gray") { Write-Host $text -ForegroundColor $color }
 function Done($code) { Write-Host ""; Read-Host "Oynani yopish uchun Enter bosing" | Out-Null; exit $code }
@@ -77,39 +81,44 @@ try {
     # ── 3. Задание ──
     $arg = "-NoProfile -ExecutionPolicy Bypass -File `"$dest\yuborish.ps1`" -Path `"$src`""
     $action    = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $arg
-    $trigger   = New-ScheduledTaskTrigger -Daily -At $time
-    # StartWhenAvailable: если в 08:57 сервер был выключен — отправит, как включится.
-    $settings  = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 15)
+    $trigger   = New-ScheduledTaskTrigger -Daily -At $from
+    # Ежедневному триггеру PowerShell 5.1 повтор напрямую не задаёт —
+    # берём его у разового.
+    $trigger.Repetition = (New-ScheduledTaskTrigger -Once -At $from `
+        -RepetitionInterval (New-TimeSpan -Minutes $every) `
+        -RepetitionDuration (New-TimeSpan -Hours $hours)).Repetition
+    # StartWhenAvailable: если утром сервер был выключен — проверит, как включится.
+    # IgnoreNew: прошлая проверка ещё идёт (медленная сеть) — новую не запускаем.
+    $settings  = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
+        -ExecutionTimeLimit (New-TimeSpan -Minutes 4)
     $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
     Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger `
         -Settings $settings -Principal $principal -Force | Out-Null
-    Say "Vazifa qo'yildi: '$taskName', har kuni soat $time da." Green
+    $till = ([datetime]$from).AddHours($hours).ToString("HH:mm")
+    Say "Vazifa qo'yildi: '$taskName', har kuni $from - $till, har $every daqiqada tekshiradi." Green
 
-    # ── 4. Пробная отправка — тем же путём, что и по расписанию ──
+    # ── 4. Пробная проверка — тем же заданием, что и по расписанию ──
     Say ""
-    Say "Sinov: hozir bir marta yuboramiz (1-2 daqiqa)..." Cyan
-    $logFile = "$dest\log.txt"
-    $before = if (Test-Path $logFile) { (Get-Content $logFile -Encoding UTF8).Count } else { 0 }
+    Say "Sinov: hozir bir marta tekshiramiz (1-2 daqiqa)..." Cyan
+    $statusFile = "$dest\holat.txt"
+    Remove-Item -LiteralPath $statusFile -ErrorAction SilentlyContinue
     Start-ScheduledTask -TaskName $taskName
-    $deadline = (Get-Date).AddMinutes(7)
+    $deadline = (Get-Date).AddMinutes(5)
     do {
         Start-Sleep -Seconds 3
         $state = (Get-ScheduledTask -TaskName $taskName).State
-    } while ($state -eq "Running" -and (Get-Date) -lt $deadline)
+    } while (($state -eq "Running" -or -not (Test-Path $statusFile)) -and (Get-Date) -lt $deadline)
 
-    $lines = if (Test-Path $logFile) { @(Get-Content $logFile -Encoding UTF8) | Select-Object -Skip $before } else { @() }
-    if (-not $lines) { $lines = @("(log bo'sh)") }
-    foreach ($l in $lines) {
-        $c = if ($l -match "OK:") { "Green" } elseif ($l -match "XATO") { "Yellow" } else { "Gray" }
-        Say "  $l" $c
-    }
+    $status = if (Test-Path $statusFile) { (Get-Content $statusFile -Encoding UTF8 | Select-Object -First 1) } else { "(natija yo'q)" }
+    $c = if ($status -match "OK:") { "Green" } elseif ($status -match "XATO") { "Yellow" } else { "Gray" }
+    Say "  $status" $c
     Say ""
-    if ($lines -match "OK:") {
+    if ($status -match "OK:") {
         Say "Hammasi ishlayapti. Hisobot saytda: https://tyvqtz.uz/dashboard/hisobot" Green
-    } elseif ($lines -match "bugun yangilanmagan") {
-        Say "O'rnatish tayyor. Bugungi fayl hali yo'q - bu normal: 1C ertalab saqlaganda o'zi yuboriladi." Green
+    } elseif ($status -match "hali yo'q|allaqachon yuborilgan|hali yozyapti") {
+        Say "O'rnatish tayyor. 1C yangi faylni saqlashi bilan 5 daqiqa ichida saytga tushadi." Green
     } else {
-        Say "O'rnatish tayyor, lekin sinov yuborilmadi. Yuqoridagi xatoni dasturchiga yuboring." Yellow
+        Say "O'rnatish tayyor, lekin sinov o'tmadi. Yuqoridagi xatoni dasturchiga yuboring." Yellow
     }
     Done 0
 } catch {

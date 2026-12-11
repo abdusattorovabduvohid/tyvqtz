@@ -1,55 +1,98 @@
 ﻿# Отправка отчёта склада из 1С на сайт.
 #
-# Запускается Планировщиком заданий на заводском сервере каждый день в 08:57,
-# после того как 1С сохранит файл (08:55). Ничего ставить не нужно: хватает
-# PowerShell 5.1, который есть в любом Windows Server.
+# Планировщик заданий на заводском сервере запускает скрипт каждые 5 минут
+# с 07:00 до 19:00. Скрипт смотрит самый свежий .xlsx в папке 1С и шлёт его,
+# только если файл сегодняшний и ещё не отправлен. Поэтому отчёт попадает на
+# сайт не позже чем через 5 минут после того, как 1С его сохранила, а один и
+# тот же файл дважды не уходит. Пересохранили отчёт днём — уйдёт и новый.
+# Ничего ставить не нужно: хватает PowerShell 5.1 из любого Windows Server.
 #
 # Ставит его ornatish.cmd: спрашивает папку 1С и создаёт задание.
 # Ручной запуск для проверки:
 #   powershell -ExecutionPolicy Bypass -File C:\hisobot\yuborish.ps1 -Path D:\hisobot
-# Результат каждого запуска пишется в log.txt рядом со скриптом.
+#
+# Рядом со скриптом:
+#   log.txt        — журнал: отправки и ошибки. Одинаковое сообщение пишется
+#                    раз в день — иначе каждые 5 минут копилось бы «сегодняшнего
+#                    файла ещё нет»;
+#   holat.txt      — итог последней проверки, перезаписывается каждый раз;
+#   yuborilgan.txt — какой файл отправлен последним (имя, время, размер).
 
 param(
     # Где 1С сохраняет отчёт: папка или конкретный файл.
     # Если это папка — берём самый свежий .xlsx в ней: имя у отчёта меняется
-    # («Проверка запасов 321.xlsx», «… 322.xlsx»).
+    # («… 2026-12-09 15-18.xlsx», «… 2026-12-10 08-20.xlsx»).
     [string]$Path    = "D:\hisobot",
     [string]$Url     = "https://tyvqtz.uz/api/hisobot/upload",
     [string]$KeyFile = "$PSScriptRoot\kalit.txt",
     [string]$Log     = "$PSScriptRoot\log.txt"
 )
 
-function Write-Log($text) {
-    Add-Content -Path $Log -Encoding UTF8 -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $text"
+$StatusFile = "$PSScriptRoot\holat.txt"
+$SentFile   = "$PSScriptRoot\yuborilgan.txt"
+$LastFile   = "$PSScriptRoot\oxirgi-xabar.txt"
+
+function Read-Text($file) {
+    if (Test-Path -LiteralPath $file) { return ([string](Get-Content -LiteralPath $file -Raw -Encoding UTF8)).Trim() }
+    return ""
+}
+
+# Итог проверки. В holat.txt — всегда; в журнал — если сегодня такого
+# сообщения ещё не было. -Quiet: только holat.txt («уже отправлен» и т. п.).
+function Report([string]$text, [switch]$Quiet) {
+    $now = Get-Date
+    $line = "$($now.ToString('yyyy-MM-dd HH:mm:ss'))  $text"
+    Set-Content -LiteralPath $StatusFile -Encoding UTF8 -Value $line
+    if ($Quiet) { return }
+    $mark = "$($now.ToString('yyyy-MM-dd'))|$text"
+    if ((Read-Text $LastFile) -ne $mark) {
+        Add-Content -LiteralPath $Log -Encoding UTF8 -Value $line
+        Set-Content -LiteralPath $LastFile -Encoding UTF8 -Value $mark
+    }
 }
 
 # Старый Windows Server по умолчанию не включает TLS 1.2, а Vercel принимает
 # только его — без этой строки будет «Could not create SSL/TLS secure channel».
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-if (-not (Test-Path $KeyFile)) { Write-Log "XATO: kalit fayli yo'q: $KeyFile"; exit 1 }
-$key = (Get-Content $KeyFile -Raw).Trim()
+if (-not (Test-Path -LiteralPath $KeyFile)) { Report "XATO: kalit fayli yo'q: $KeyFile"; exit 1 }
+$key = (Read-Text $KeyFile)
 
-# 1С может ещё дописывать файл — пробуем до 5 раз с паузой в минуту.
-for ($i = 1; $i -le 5; $i++) {
+$f = Get-Item -LiteralPath $Path -ErrorAction SilentlyContinue
+if (-not $f) { Report "XATO: papka topilmadi: $Path"; exit 1 }
+if ($f.PSIsContainer) {
+    # «~$…» — временный файл, который Excel создаёт, пока отчёт открыт.
+    $f = Get-ChildItem -LiteralPath $Path -Filter *.xlsx -File |
+        Where-Object { -not $_.Name.StartsWith('~$') } |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -First 1
+    if (-not $f) { Report "Papkada .xlsx fayl yo'q: $Path"; exit 0 }
+}
+$when = $f.LastWriteTime.ToString('dd.MM.yyyy HH:mm')
+
+# Вчерашний файл не шлём: пусть сайт честно покажет, что сегодняшнего нет.
+if ($f.LastWriteTime.Date -ne (Get-Date).Date) {
+    Report "Bugungi fayl hali yo'q (oxirgisi: $when)"
+    exit 0
+}
+
+# Файл моложе минуты 1С, возможно, ещё дописывает — заберём через 5 минут.
+if ($f.LastWriteTime -gt (Get-Date).AddMinutes(-1)) {
+    Report "1C faylni hali yozyapti, keyingi tekshiruvda yuboriladi: $($f.Name)" -Quiet
+    exit 0
+}
+
+$id = "$($f.Name)|$($f.LastWriteTimeUtc.Ticks)|$($f.Length)"
+if ((Read-Text $SentFile) -eq $id) {
+    Report "Bugungi fayl allaqachon yuborilgan: $($f.Name) ($when)" -Quiet
+    exit 0
+}
+
+# Сеть могла моргнуть — три попытки подряд. Не вышло — следующая проверка
+# через 5 минут попробует снова.
+$msg = ""
+for ($i = 1; $i -le 3; $i++) {
     try {
-        $f = Get-Item $Path -ErrorAction Stop
-        if ($f.PSIsContainer) {
-            # «~$…» — временный файл, который Excel создаёт, пока отчёт открыт.
-            $f = Get-ChildItem -Path $Path -Filter *.xlsx -File |
-                Where-Object { -not $_.Name.StartsWith('~$') } |
-                Sort-Object LastWriteTime -Descending |
-                Select-Object -First 1
-            if (-not $f) { Write-Log "XATO: papkada .xlsx fayl yo'q: $Path"; exit 1 }
-        }
-
-        # Вчерашний файл не шлём: пусть сайт честно покажет, что сегодняшнего нет.
-        if ($f.LastWriteTime.Date -ne (Get-Date).Date) {
-            Write-Log "XATO: fayl bugun yangilanmagan (oxirgi marta: $($f.LastWriteTime.ToString('dd.MM.yyyy HH:mm'))). 1C faylni saqlaganini tekshiring."
-            exit 1
-        }
-        if ($f.LastWriteTime -gt (Get-Date).AddMinutes(-1)) { throw "1C hali yozyapti" }
-
         $headers = @{
             Authorization     = "Bearer $key"
             # Заголовки HTTP не переносят кириллицу — имя кодируем.
@@ -59,7 +102,8 @@ for ($i = 1; $i -le 5; $i++) {
         $res = Invoke-RestMethod -Uri $Url -Method Post -InFile $f.FullName `
             -ContentType "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" `
             -Headers $headers -TimeoutSec 60
-        Write-Log "OK: $($f.Name) yuborildi, $($res.rows) ta qator ($([math]::Round($f.Length / 1KB)) KB)"
+        Set-Content -LiteralPath $SentFile -Encoding UTF8 -Value $id
+        Report "OK: $($f.Name) yuborildi, $($res.rows) ta qator ($([math]::Round($f.Length / 1KB)) KB)"
         exit 0
     } catch {
         $msg = $_.Exception.Message
@@ -73,18 +117,15 @@ for ($i = 1; $i -le 5; $i++) {
                 $reader = New-Object System.IO.StreamReader($resp.GetResponseStream())
                 $reader.BaseStream.Position = 0
                 $reader.DiscardBufferedData()
-                $body = $reader.ReadToEnd()
-                $err = ($body | ConvertFrom-Json).error
+                $err = ($reader.ReadToEnd() | ConvertFrom-Json).error
                 if ($err) { $msg = $err }
             } catch { }
         }
 
-        # 4xx — неверный ключ, не тот файл: повтор через минуту не поможет.
-        if ($code -ge 400 -and $code -lt 500) { Write-Log "XATO ($code): $msg"; exit 1 }
-
-        Write-Log "Urinish ${i}: $msg"
-        if ($i -lt 5) { Start-Sleep -Seconds 60 }
+        # 4xx — неверный ключ, не тот файл: повтор подряд не поможет.
+        if ($code -ge 400 -and $code -lt 500) { Report "XATO ($code): $msg"; exit 1 }
+        if ($i -lt 3) { Start-Sleep -Seconds 15 }
     }
 }
-Write-Log "XATO: 5 urinishdan keyin ham yuborilmadi"
+Report "XATO: yuborilmadi ($msg). 5 daqiqadan keyin yana urinadi."
 exit 1
