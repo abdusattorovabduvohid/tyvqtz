@@ -121,7 +121,8 @@ export function DashboardShell({
           breakpoint: "sm",
           collapsed: { mobile: !opened },
         }}
-        padding="lg"
+        // на телефоне поля у края экрана меньше — под контент остаётся ширина
+        padding={{ base: "sm", sm: "lg" }}
       >
         <AppShell.Header
           style={{
@@ -132,7 +133,7 @@ export function DashboardShell({
             borderBottom: "1px solid var(--mantine-color-gray-2)",
           }}
         >
-          <Group h="100%" px="lg" justify="space-between" wrap="nowrap">
+          <Group h="100%" px={{ base: "xs", sm: "lg" }} justify="space-between" wrap="nowrap">
             <Group gap="sm" wrap="nowrap">
               {/* Зона нажатия 44×44 — минимум по Apple HIG. Прежние 28×28 у
                   самого верха экрана в standalone-режиме перехватывала
@@ -154,7 +155,7 @@ export function DashboardShell({
               <Logo height={40} />
             </Group>
 
-            <Group gap="sm">
+            <Group gap="sm" wrap="nowrap">
             <LanguageSwitcher compact />
             <Menu shadow="md" width={220} position="bottom-end">
               <Menu.Target>

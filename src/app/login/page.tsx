@@ -108,7 +108,10 @@ function LoginContent() {
         minHeight: "100vh",
         display: "grid",
         placeItems: "center",
-        padding: 16,
+        // сверху — место под переключатель языка: на невысоком телефоне
+        // карточка занимает весь экран и раньше подлезала под него.
+        // Снизу столько же, чтобы на компьютере карточка осталась по центру.
+        padding: "calc(env(safe-area-inset-top, 0px) + 64px) 16px",
         background:
           "radial-gradient(1200px 800px at 20% 10%, #16346b 0%, #0d1a38 45%, #081124 100%)",
         position: "relative",
@@ -151,7 +154,17 @@ function LoginContent() {
         }}
       />
 
-      <Box style={{ position: "absolute", top: 20, right: 20, zIndex: 3 }}>
+      {/* В установленном приложении на iPhone страница начинается от самого
+          верха экрана: без safe-area переключатель языка оказывался под
+          часами и батареей, и тап по нему забирала система. */}
+      <Box
+        style={{
+          position: "absolute",
+          top: "calc(env(safe-area-inset-top, 0px) + 16px)",
+          right: 16,
+          zIndex: 3,
+        }}
+      >
         <LanguageSwitcher onDark />
       </Box>
 
@@ -168,7 +181,8 @@ function LoginContent() {
             background: "#ffffff",
             border: "1px solid rgba(255,255,255,0.5)",
             borderRadius: 22,
-            padding: "40px 34px",
+            // на узком телефоне поля карточки меньше — шире поля ввода
+            padding: "clamp(24px, 7vw, 40px) clamp(18px, 6vw, 34px)",
             boxShadow:
               "0 30px 70px rgba(3,12,32,0.5), inset 0 1px 0 rgba(255,255,255,0.7)",
           }}
@@ -177,7 +191,7 @@ function LoginContent() {
             {/* логотип статичный, без «плавания» — бесконечная анимация тоже
                 нагружала композитор и добавляла лаг при вводе */}
             <div style={{ filter: "drop-shadow(0 12px 26px rgba(27,42,126,0.35))" }}>
-              <Logo height={104} />
+              <Logo height={104} style={{ height: "clamp(76px, 24vw, 104px)" }} />
             </div>
 
             <Text

@@ -18,6 +18,7 @@ import {
   ThemeIcon,
   Divider,
   Box,
+  SimpleGrid,
 } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
@@ -34,6 +35,7 @@ import { useCan } from "@/components/UserContext";
 import { useI18n } from "@/components/I18nProvider";
 import { pickName } from "@/lib/i18n/translations";
 import { revealDelay } from "@/lib/anim";
+import { useIsMobile, stickyModalFooter } from "@/lib/mobile";
 
 import type { Stage, Work } from "@/lib/stages-list";
 
@@ -67,6 +69,8 @@ const sehList = (works: { seh: string | null }[]) =>
 export function StagesClient({ initialStages }: { initialStages: Stage[] }) {
   const can = useCan();
   const { t, lang } = useI18n();
+  // на телефоне форма позиции — во весь экран: в ней десятки полей работ
+  const isMobile = useIsMobile();
   const [stages, setStages] = useState<Stage[]>(initialStages);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Stage | null>(null);
@@ -217,6 +221,61 @@ export function StagesClient({ initialStages }: { initialStages: Stage[] }) {
     });
   }
 
+  // Куски строки — общие для таблицы (компьютер) и карточек (телефон).
+  const workersNote = (st: Stage) => {
+    // людей на позиции — сумма по работам
+    const n = st.works.reduce((a, w) => a + (w.workerCount ?? 0), 0);
+    return n ? ` · ${t("wd.workers", { n })}` : "";
+  };
+
+  const daysBadge = (st: Stage) => (
+    <Badge variant="light" color="grape" leftSection={<IconClock size={13} />}>
+      {t("stages.daysValue", { n: durToDays(st.durationSeconds) })}
+    </Badge>
+  );
+
+  const sehBadges = (st: Stage) =>
+    sehList(st.works).map((sh) => (
+      <Badge key={sh} size="xs" variant="light" color="steel">
+        {t("wd.sehShort", { n: sh })}
+      </Badge>
+    ));
+
+  const rowMenu = (st: Stage) =>
+    (can("stages", "update") || can("stages", "delete")) && (
+      <Menu position="bottom-end" shadow="md">
+        <Menu.Target>
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            size="lg"
+            aria-label={t("common.edit")}
+          >
+            <IconDots size={18} />
+          </ActionIcon>
+        </Menu.Target>
+        <Menu.Dropdown>
+          {can("stages", "update") && (
+            <Menu.Item
+              leftSection={<IconPencil size={16} />}
+              onClick={() => openEdit(st)}
+            >
+              {t("common.edit")}
+            </Menu.Item>
+          )}
+          {can("stages", "delete") && (
+            <Menu.Item
+              color="red"
+              leftSection={<IconTrash size={16} />}
+              onClick={() => confirmDelete(st)}
+            >
+              {t("common.delete")}
+            </Menu.Item>
+          )}
+        </Menu.Dropdown>
+      </Menu>
+    );
+
   return (
     <Page>
       <PageHeader
@@ -237,101 +296,94 @@ export function StagesClient({ initialStages }: { initialStages: Stage[] }) {
             <Text c="dimmed">{t("stages.empty")}</Text>
           </Center>
         ) : (
-          <Table.ScrollContainer minWidth={760}>
-            <Table verticalSpacing="sm" highlightOnHover>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th w={70}>{t("stages.col.num")}</Table.Th>
-                  <Table.Th>{t("stages.col.name")}</Table.Th>
-                  <Table.Th w={90}>{t("stages.col.days")}</Table.Th>
-                  <Table.Th w={160}>{t("stages.col.seh")}</Table.Th>
-                  <Table.Th w={50}></Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {stages.map((s, i) => (
-                  <Table.Tr
-                    key={s.id}
-                    className="reveal-up"
-                    style={{ animationDelay: revealDelay(i) }}
-                  >
-                    <Table.Td>
-                      <ThemeIcon variant="light" color="steel" radius="xl">
-                        {s.number}
-                      </ThemeIcon>
-                    </Table.Td>
-                    <Table.Td>
-                      <Text fw={600} size="sm">
-                        {pickName(s, lang)}
-                      </Text>
-                      <Text size="xs" c="dimmed">
-                        {t("stages.worksCount", { n: s.works.length })}
-                        {/* людей на позиции — сумма по работам */}
-                        {(() => {
-                          const n = s.works.reduce((a, w) => a + (w.workerCount ?? 0), 0);
-                          return n ? ` · ${t("wd.workers", { n })}` : "";
-                        })()}
-                      </Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <Badge
-                        variant="light"
-                        color="grape"
-                        leftSection={<IconClock size={13} />}
-                      >
-                        {t("stages.daysValue", { n: durToDays(s.durationSeconds) })}
-                      </Badge>
-                    </Table.Td>
-                    <Table.Td>
-                      <Group gap={4}>
-                        {sehList(s.works).length ? (
-                          sehList(s.works).map((sh) => (
-                            <Badge key={sh} size="xs" variant="light" color="steel">
-                              {t("wd.sehShort", { n: sh })}
-                            </Badge>
-                          ))
-                        ) : (
-                          <Text size="sm" c="dimmed">
-                            —
-                          </Text>
-                        )}
-                      </Group>
-                    </Table.Td>
-                    <Table.Td>
-                      {(can("stages", "update") || can("stages", "delete")) && (
-                        <Menu position="bottom-end" shadow="md">
-                          <Menu.Target>
-                            <ActionIcon variant="subtle" color="gray">
-                              <IconDots size={18} />
-                            </ActionIcon>
-                          </Menu.Target>
-                          <Menu.Dropdown>
-                            {can("stages", "update") && (
-                              <Menu.Item
-                                leftSection={<IconPencil size={16} />}
-                                onClick={() => openEdit(s)}
-                              >
-                                {t("common.edit")}
-                              </Menu.Item>
-                            )}
-                            {can("stages", "delete") && (
-                              <Menu.Item
-                                color="red"
-                                leftSection={<IconTrash size={16} />}
-                                onClick={() => confirmDelete(s)}
-                              >
-                                {t("common.delete")}
-                              </Menu.Item>
-                            )}
-                          </Menu.Dropdown>
-                        </Menu>
-                      )}
-                    </Table.Td>
+          <>
+            {/* Телефон: карточки. Таблица в 760 px листалась вбок, и до
+                правки (⋯) в последней колонке было не дотянуться. */}
+            <Box hiddenFrom="sm">
+              {stages.map((st, i) => (
+                <Group
+                  key={st.id}
+                  wrap="nowrap"
+                  align="flex-start"
+                  gap="sm"
+                  px="md"
+                  py="sm"
+                  style={{
+                    borderTop: i ? "1px solid var(--mantine-color-gray-2)" : undefined,
+                  }}
+                >
+                  <ThemeIcon variant="light" color="steel" radius="xl" style={{ flex: "none" }}>
+                    {st.number}
+                  </ThemeIcon>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <Text fw={600} size="sm" style={{ wordBreak: "break-word" }}>
+                      {pickName(st, lang)}
+                    </Text>
+                    <Text size="xs" c="dimmed">
+                      {t("stages.worksCount", { n: st.works.length })}
+                      {workersNote(st)}
+                    </Text>
+                    <Group gap={4} mt={6}>
+                      {daysBadge(st)}
+                      {sehBadges(st)}
+                    </Group>
+                  </div>
+                  {rowMenu(st)}
+                </Group>
+              ))}
+            </Box>
+
+            <Table.ScrollContainer minWidth={760} visibleFrom="sm">
+              <Table verticalSpacing="sm" highlightOnHover>
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th w={70}>{t("stages.col.num")}</Table.Th>
+                    <Table.Th>{t("stages.col.name")}</Table.Th>
+                    <Table.Th w={90}>{t("stages.col.days")}</Table.Th>
+                    <Table.Th w={160}>{t("stages.col.seh")}</Table.Th>
+                    <Table.Th w={50}></Table.Th>
                   </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          </Table.ScrollContainer>
+                </Table.Thead>
+                <Table.Tbody>
+                  {stages.map((st, i) => (
+                    <Table.Tr
+                      key={st.id}
+                      className="reveal-up"
+                      style={{ animationDelay: revealDelay(i) }}
+                    >
+                      <Table.Td>
+                        <ThemeIcon variant="light" color="steel" radius="xl">
+                          {st.number}
+                        </ThemeIcon>
+                      </Table.Td>
+                      <Table.Td>
+                        <Text fw={600} size="sm">
+                          {pickName(st, lang)}
+                        </Text>
+                        <Text size="xs" c="dimmed">
+                          {t("stages.worksCount", { n: st.works.length })}
+                          {workersNote(st)}
+                        </Text>
+                      </Table.Td>
+                      <Table.Td>{daysBadge(st)}</Table.Td>
+                      <Table.Td>
+                        <Group gap={4}>
+                          {sehList(st.works).length ? (
+                            sehBadges(st)
+                          ) : (
+                            <Text size="sm" c="dimmed">
+                              —
+                            </Text>
+                          )}
+                        </Group>
+                      </Table.Td>
+                      <Table.Td>{rowMenu(st)}</Table.Td>
+                    </Table.Tr>
+                  ))}
+                </Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
+          </>
         )}
       </Card>
 
@@ -340,6 +392,7 @@ export function StagesClient({ initialStages }: { initialStages: Stage[] }) {
         onClose={() => setModalOpen(false)}
         title={editing ? t("stages.modalEdit") : t("stages.modalNew")}
         size="xl"
+        fullScreen={isMobile}
       >
         <Stack>
           {/* № позиции. Срок считается сам из суммы часов работ. */}
@@ -389,7 +442,7 @@ export function StagesClient({ initialStages }: { initialStages: Stage[] }) {
                   <ActionIcon
                     color="red"
                     variant="subtle"
-                    size="sm"
+                    size="md"
                     disabled={works.length === 1}
                     onClick={() => setWorks((p) => p.filter((_, j) => j !== i))}
                     aria-label={t("common.delete")}
@@ -408,7 +461,7 @@ export function StagesClient({ initialStages }: { initialStages: Stage[] }) {
                     value={w.nameRu}
                     onChange={(e) => setWork(i, { nameRu: e.currentTarget.value })}
                   />
-                  <Group grow wrap="wrap">
+                  <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs">
                     <NumberInput
                       label={t("stages.hours")}
                       min={0}
@@ -430,10 +483,10 @@ export function StagesClient({ initialStages }: { initialStages: Stage[] }) {
                       value={w.seh}
                       onChange={(e) => setWork(i, { seh: e.currentTarget.value })}
                     />
-                  </Group>
+                  </SimpleGrid>
                   {/* Колонка «День» из бумаги: с какого по какой день позиции
                       идёт работа. Одна работа за день → оба поля одинаковые. */}
-                  <Group grow wrap="wrap">
+                  <SimpleGrid cols={2} spacing="xs">
                     <NumberInput
                       label={t("stages.dayFrom")}
                       min={1}
@@ -458,7 +511,7 @@ export function StagesClient({ initialStages }: { initialStages: Stage[] }) {
                       value={w.dayTo}
                       onChange={(v) => setWork(i, { dayTo: typeof v === "number" ? v : "" })}
                     />
-                  </Group>
+                  </SimpleGrid>
                 </Stack>
               </Box>
             ))}
@@ -489,7 +542,8 @@ export function StagesClient({ initialStages }: { initialStages: Stage[] }) {
             </Box>
           </Group>
 
-          <Group justify="flex-end" mt="xs">
+          {/* после десятка работ «Сохранить» уезжало далеко вниз — прилипает */}
+          <Group justify="flex-end" style={stickyModalFooter}>
             <Button variant="default" onClick={() => setModalOpen(false)}>
               {t("common.cancel")}
             </Button>

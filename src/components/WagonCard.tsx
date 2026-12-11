@@ -155,7 +155,11 @@ export function WagonCard({
       }}
     >
       {/* ── Шапка: имя вагона на тёмном ── */}
-      <Box px="lg" py="md" style={{ background: "linear-gradient(140deg,#20458a 0%,#0e2148 100%)" }}>
+      <Box
+        px={{ base: "md", sm: "lg" }}
+        py="md"
+        style={{ background: "linear-gradient(140deg,#20458a 0%,#0e2148 100%)" }}
+      >
         <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
           {/* имя не режем: длинное — переносим на вторую строку */}
           <div style={{ minWidth: 0, flex: 1 }}>
@@ -203,7 +207,7 @@ export function WagonCard({
         </Group>
       </Box>
 
-      <Box p="lg" style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+      <Box p={{ base: "md", sm: "lg" }} style={{ flex: 1, display: "flex", flexDirection: "column" }}>
         {/* ── Сколько сделано ── */}
         <Group justify="space-between" align="flex-end">
           <div>

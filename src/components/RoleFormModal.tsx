@@ -15,11 +15,13 @@ import {
   LoadingOverlay,
   Card,
   Alert,
+  SimpleGrid,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconShieldCheck } from "@tabler/icons-react";
 import { apiFetch, showError } from "@/lib/client";
 import { useI18n } from "@/components/I18nProvider";
+import { useIsMobile, stickyModalFooter } from "@/lib/mobile";
 import {
   BASE_PAGES,
   HIDDEN_KEY,
@@ -52,6 +54,8 @@ interface Props {
 export function RoleFormModal({ opened, onClose, onSaved, initial }: Props) {
   const editing = Boolean(initial);
   const { t } = useI18n();
+  // на телефоне — во весь экран: матрица прав в узком окне не помещалась
+  const isMobile = useIsMobile();
   const [saving, setSaving] = useState(false);
   const [nameRu, setNameRu] = useState("");
   const [nameUz, setNameUz] = useState("");
@@ -147,11 +151,12 @@ export function RoleFormModal({ opened, onClose, onSaved, initial }: Props) {
       onClose={onClose}
       title={editing ? t("roles.modalEdit") : t("roles.modalNew")}
       size="xl"
+      fullScreen={isMobile}
     >
       <Box pos="relative">
         <LoadingOverlay visible={saving} />
         <Stack>
-          <Group grow>
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
             <TextInput
               label={`${t("roles.name")} (${t("field.uz")})`}
               placeholder="Masalan: Menejer"
@@ -165,13 +170,14 @@ export function RoleFormModal({ opened, onClose, onSaved, initial }: Props) {
               value={nameRu}
               onChange={(e) => setNameRu(e.currentTarget.value)}
             />
-          </Group>
+          </SimpleGrid>
 
           <Card bg="var(--mantine-color-steel-light)" p="md">
-            <Group justify="space-between">
-              <Group gap="sm">
-                <IconShieldCheck size={22} />
-                <div>
+            {/* переключатель не уезжает под текст на узком экране */}
+            <Group justify="space-between" wrap="nowrap" align="flex-start">
+              <Group gap="sm" wrap="nowrap" align="flex-start" style={{ minWidth: 0 }}>
+                <IconShieldCheck size={22} style={{ flex: "none" }} />
+                <div style={{ minWidth: 0 }}>
                   <Text fw={600} size="sm">
                     {t("roles.superadmin")}
                   </Text>
@@ -197,7 +203,7 @@ export function RoleFormModal({ opened, onClose, onSaved, initial }: Props) {
                 {t("roles.basePagesDesc")}
               </Text>
               <Card p="sm" withBorder mb="md">
-                <Group gap="xl">
+                <Group gap="xl" style={{ rowGap: "var(--mantine-spacing-sm)" }}>
                   {BASE_PAGES.map((p) => (
                     <Switch
                       key={p.key}
@@ -212,71 +218,75 @@ export function RoleFormModal({ opened, onClose, onSaved, initial }: Props) {
               <Text fw={600} size="sm" mb="xs">
                 {t("roles.matrixTitle")}
               </Text>
+              {/* В узком окне таблица листается вбок внутри рамки, а не
+                  распирает всю модалку */}
               <Card p={0} withBorder>
-                <Table verticalSpacing="sm" horizontalSpacing="md">
-                  <Table.Thead>
-                    <Table.Tr>
-                      <Table.Th>{t("roles.colSection")}</Table.Th>
-                      {ALL_ACTIONS.map((a) => (
-                        <Table.Th key={a} ta="center" w={90}>
-                          {t(`action.${a}`)}
+                <Table.ScrollContainer minWidth={560}>
+                  <Table verticalSpacing="sm" horizontalSpacing="md">
+                    <Table.Thead>
+                      <Table.Tr>
+                        <Table.Th>{t("roles.colSection")}</Table.Th>
+                        {ALL_ACTIONS.map((a) => (
+                          <Table.Th key={a} ta="center" w={90}>
+                            {t(`action.${a}`)}
+                          </Table.Th>
+                        ))}
+                        <Table.Th ta="center" w={70}>
+                          {t("roles.colAll")}
                         </Table.Th>
-                      ))}
-                      <Table.Th ta="center" w={70}>
-                        {t("roles.colAll")}
-                      </Table.Th>
-                    </Table.Tr>
-                  </Table.Thead>
-                  <Table.Tbody>
-                    {SECTIONS.map((s) => {
-                      const selected = new Set(perms[s.key] ?? []);
-                      const allChecked = s.actions.every((a) =>
-                        selected.has(a)
-                      );
-                      return (
-                        <Table.Tr key={s.key}>
-                          <Table.Td>
-                            <Text size="sm" fw={500}>
-                              {t(`sections.${s.key}`)}
-                            </Text>
-                            <Text size="xs" c="dimmed">
-                              {t(`sections.${s.key}.desc`)}
-                            </Text>
-                          </Table.Td>
-                          {ALL_ACTIONS.map((a) => (
-                            <Table.Td key={a} ta="center">
-                              {s.actions.includes(a) ? (
-                                <Checkbox
-                                  checked={selected.has(a)}
-                                  onChange={(e) =>
-                                    toggle(s.key, a, e.currentTarget.checked)
-                                  }
-                                  style={{ display: "inline-flex" }}
-                                />
-                              ) : (
-                                <Text c="dimmed">—</Text>
-                              )}
+                      </Table.Tr>
+                    </Table.Thead>
+                    <Table.Tbody>
+                      {SECTIONS.map((s) => {
+                        const selected = new Set(perms[s.key] ?? []);
+                        const allChecked = s.actions.every((a) =>
+                          selected.has(a)
+                        );
+                        return (
+                          <Table.Tr key={s.key}>
+                            <Table.Td>
+                              <Text size="sm" fw={500}>
+                                {t(`sections.${s.key}`)}
+                              </Text>
+                              <Text size="xs" c="dimmed">
+                                {t(`sections.${s.key}.desc`)}
+                              </Text>
                             </Table.Td>
-                          ))}
-                          <Table.Td ta="center">
-                            <Checkbox
-                              checked={allChecked}
-                              indeterminate={selected.size > 0 && !allChecked}
-                              onChange={(e) =>
-                                toggleSectionAll(
-                                  s.key,
-                                  s.actions,
-                                  e.currentTarget.checked
-                                )
-                              }
-                              style={{ display: "inline-flex" }}
-                            />
-                          </Table.Td>
-                        </Table.Tr>
-                      );
-                    })}
-                  </Table.Tbody>
-                </Table>
+                            {ALL_ACTIONS.map((a) => (
+                              <Table.Td key={a} ta="center">
+                                {s.actions.includes(a) ? (
+                                  <Checkbox
+                                    checked={selected.has(a)}
+                                    onChange={(e) =>
+                                      toggle(s.key, a, e.currentTarget.checked)
+                                    }
+                                    style={{ display: "inline-flex" }}
+                                  />
+                                ) : (
+                                  <Text c="dimmed">—</Text>
+                                )}
+                              </Table.Td>
+                            ))}
+                            <Table.Td ta="center">
+                              <Checkbox
+                                checked={allChecked}
+                                indeterminate={selected.size > 0 && !allChecked}
+                                onChange={(e) =>
+                                  toggleSectionAll(
+                                    s.key,
+                                    s.actions,
+                                    e.currentTarget.checked
+                                  )
+                                }
+                                style={{ display: "inline-flex" }}
+                              />
+                            </Table.Td>
+                          </Table.Tr>
+                        );
+                      })}
+                    </Table.Tbody>
+                  </Table>
+                </Table.ScrollContainer>
               </Card>
               <Alert mt="sm" color="gray" variant="light" p="xs">
                 <Text size="xs">{t("roles.viewNote")}</Text>
@@ -284,7 +294,7 @@ export function RoleFormModal({ opened, onClose, onSaved, initial }: Props) {
             </div>
           )}
 
-          <Group justify="flex-end" mt="sm">
+          <Group justify="flex-end" style={stickyModalFooter}>
             <Button variant="default" onClick={onClose}>
               {t("common.cancel")}
             </Button>

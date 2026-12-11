@@ -19,7 +19,7 @@ export function ActivityFeed({ items }: { items: ActivityItem[] }) {
   const { t, lang } = useI18n();
 
   return (
-    <Card p="lg" h="100%">
+    <Card p={{ base: "md", sm: "lg" }} h="100%">
       <Text fw={800} size="15px" mb={2}>
         {t("home.activity")}
       </Text>
@@ -86,9 +86,20 @@ export function ActivityFeed({ items }: { items: ActivityItem[] }) {
                   </Text>
                   <Text size="11px" c="dimmed" lh={1.35}>
                     {pickName(it.wagon, lang)} №{it.wagon.number}
+                    {/* на телефоне время — в этой же строке: справа колонка
+                        времени отнимала у текста почти треть ширины */}
+                    <Text span hiddenFrom="sm" inherit>
+                      {" · "}
+                      {formatDateTime(it.at)}
+                    </Text>
                   </Text>
                 </div>
-                <Text size="11px" c="dimmed" style={{ flex: "none", whiteSpace: "nowrap" }}>
+                <Text
+                  size="11px"
+                  c="dimmed"
+                  visibleFrom="sm"
+                  style={{ flex: "none", whiteSpace: "nowrap" }}
+                >
                   {formatDateTime(it.at)}
                 </Text>
               </Box>

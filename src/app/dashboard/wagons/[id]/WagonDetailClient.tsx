@@ -237,20 +237,24 @@ export function WagonDetailClient({
         {t("wd.back")}
       </Button>
 
-      <Card mb="lg" p="lg">
-        <Group justify="space-between" wrap="wrap">
-          <Group>
+      <Card mb="lg" p={{ base: "md", sm: "lg" }}>
+        <Group justify="space-between" wrap="wrap" gap="md">
+          {/* Имя и даты занимают всю строку, а прогресс на телефоне уходит
+              под них во всю ширину. Раньше блок текста не умел сжиматься:
+              длинное имя выталкивало его под иконку отдельной строкой. */}
+          <Group wrap="nowrap" align="flex-start" style={{ flex: "1 1 300px", minWidth: 0 }}>
             <ThemeIcon
               size={54}
               radius="md"
               variant="light"
               color={wagonBlocked ? "red" : "steel"}
+              visibleFrom="sm"
             >
               <IconUsersGroup size={28} />
             </ThemeIcon>
-            <div>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <Group gap="xs">
-                <Text fw={800} size="xl">
+                <Text fw={800} size="xl" style={{ wordBreak: "break-word" }}>
                   {pickName(wagon, lang)}
                 </Text>
                 {wagonBlocked && (
@@ -306,11 +310,12 @@ export function WagonDetailClient({
               </Group>
             </div>
           </Group>
-          <Group>
+          <Group wrap="nowrap" w={{ base: "100%", sm: "auto" }}>
             <ActionIcon variant="light" size="lg" onClick={() => load()} title={t("common.refresh")}>
               <IconRefresh size={18} />
             </ActionIcon>
-            <div style={{ minWidth: 220 }}>
+            {/* на телефоне полоса тянется на всю ширину, на компьютере — 220 px */}
+            <Box style={{ flex: 1 }} miw={{ base: 0, sm: 220 }}>
               <Group justify="space-between" mb={4}>
                 <Text size="sm" fw={600}>
                   {t("wd.progress")}
@@ -320,15 +325,15 @@ export function WagonDetailClient({
                 </Text>
               </Group>
               <Progress value={pct} radius="xl" size="lg" color="steel" />
-            </div>
+            </Box>
           </Group>
         </Group>
       </Card>
 
       {/* 1-я фаза: согласование создания вагона */}
       {!wagonActive && (
-        <Card mb="lg" p="lg" style={{ borderColor: "var(--mantine-color-yellow-4)" }}>
-          <Group gap="xs" mb="sm">
+        <Card mb="lg" p={{ base: "md", sm: "lg" }} style={{ borderColor: "var(--mantine-color-yellow-4)" }}>
+          <Group gap="xs" mb="sm" wrap="nowrap" align="flex-start">
             <ThemeIcon
               color={wagon.creationStatus === "rejected" ? "red" : "yellow"}
               variant="light"
@@ -336,7 +341,7 @@ export function WagonDetailClient({
             >
               <IconLock size={16} />
             </ThemeIcon>
-            <div>
+            <div style={{ minWidth: 0 }}>
               <Text fw={700}>{t("wd.approvalSheet")}</Text>
               <Text size="xs" c="dimmed">
                 {t("wd.approvalSheet.sub")}
@@ -407,8 +412,8 @@ export function WagonDetailClient({
             ))}
           </Stack>
 
-          {/* действия текущего пользователя */}
-          <Group justify="flex-end" mt="md" gap="xs">
+          {/* действия текущего пользователя; на телефоне — во всю ширину */}
+          <Group justify="flex-end" mt="md" gap="xs" className="actions-grow">
             {myCreation &&
               myCreation.decision === "pending" &&
               wagon.creationStatus === "pending" &&
@@ -518,7 +523,7 @@ export function WagonDetailClient({
                   </ThemeIcon>
                 }
               >
-                <Card withBorder p="md" radius="md" className="reveal-right">
+                <Card withBorder p={{ base: "sm", sm: "md" }} radius="md" className="reveal-right">
                   {/* Шапка позиции */}
                   <Group justify="space-between" wrap="wrap" gap="xs" mb={10} align="center">
                     <Group gap="xs" style={{ minWidth: 0 }}>
@@ -604,6 +609,7 @@ export function WagonDetailClient({
                         <Box
                           key={day.index}
                           mt="sm"
+                          className="day-box"
                           style={{
                             border: `1px solid var(--mantine-color-${tone.bd})`,
                             borderRadius: 12,
@@ -645,10 +651,11 @@ export function WagonDetailClient({
                             </Text>
                           </Group>
 
-                          {/* тело дня — две колонки, на телефоне встают друг под друга */}
-                          <Group align="stretch" gap={0} wrap="wrap">
+                          {/* тело дня — две колонки; в узком блоке встают друг
+                              под друга (.day-split в globals.css) */}
+                          <div className="day-split">
                             {/* слева: работы дня (без часов) */}
-                            <Box p="sm" style={{ flex: "1 1 220px", minWidth: 0 }}>
+                            <Box p="sm" className="day-split__main">
                               {day.portions.map((p, pi) => (
                                 <Group key={pi} gap={8} wrap="nowrap" py={3} align="flex-start">
                                   <Text size="12.5px" c="gray.5" fw={600} w={14} ta="right" mt={2}>
@@ -678,12 +685,8 @@ export function WagonDetailClient({
                             {/* справа: приёмка по очереди */}
                             <Box
                               p="sm"
-                              style={{
-                                flex: "1 1 250px",
-                                minWidth: 0,
-                                borderLeft: "1px solid var(--mantine-color-gray-2)",
-                                background: "var(--mantine-color-gray-0)",
-                              }}
+                              className="day-split__side"
+                              style={{ background: "var(--mantine-color-gray-0)" }}
                             >
                               <Text size="11px" fw={600} c="gray.6" tt="uppercase" mb={8} style={{ letterSpacing: 0.5 }}>
                                 {t("wd.signers")}
@@ -699,8 +702,16 @@ export function WagonDetailClient({
                                   const canActNow = canSign && isMe && active && myTurn;
                                   const busyKey = busy === `${s.id}-${day.index}`;
                                   return (
-                                    <Group key={a.id} justify="space-between" wrap="nowrap" gap="xs">
-                                      <Group gap={8} wrap="nowrap" style={{ minWidth: 0 }}>
+                                    // Кнопки «Принять / Отказать» на узком экране уходят
+                                    // строкой ниже, а не сжимают роль и ФИО до «…».
+                                    <Group
+                                      key={a.id}
+                                      justify="space-between"
+                                      wrap="wrap"
+                                      gap="xs"
+                                      style={{ rowGap: 6 }}
+                                    >
+                                      <Group gap={8} wrap="nowrap" style={{ minWidth: 0, flex: "1 1 170px" }}>
                                         <Text size="11.5px" c="gray.5" fw={600} w={12} ta="right">
                                           {ai + 1}
                                         </Text>
@@ -759,11 +770,11 @@ export function WagonDetailClient({
                                       ) : so?.decision === "rejected" ? (
                                         canActNow ? (
                                           <Button
-                                            size="compact-sm"
+                                            size="xs"
                                             variant="light"
                                             color="teal"
                                             loading={busyKey}
-                                            style={{ flex: "none" }}
+                                            style={{ flex: "none", marginLeft: "auto" }}
                                             onClick={() => signOff(s.id, day.index, "accepted")}
                                           >
                                             {t("wd.sign")}
@@ -774,9 +785,9 @@ export function WagonDetailClient({
                                           </ThemeIcon>
                                         )
                                       ) : canActNow ? (
-                                        <Group gap={5} wrap="nowrap" style={{ flex: "none" }}>
+                                        <Group gap={5} wrap="nowrap" style={{ flex: "none", marginLeft: "auto" }}>
                                           <Button
-                                            size="compact-sm"
+                                            size="xs"
                                             variant="light"
                                             color="teal"
                                             loading={busyKey}
@@ -785,7 +796,7 @@ export function WagonDetailClient({
                                             {t("wd.sign")}
                                           </Button>
                                           <Button
-                                            size="compact-sm"
+                                            size="xs"
                                             variant="subtle"
                                             color="red"
                                             onClick={() =>
@@ -796,7 +807,7 @@ export function WagonDetailClient({
                                           </Button>
                                         </Group>
                                       ) : isMe && active && !myTurn ? (
-                                        <Text size="11px" c="gray.5" ta="right" style={{ flex: "none", maxWidth: 88 }}>
+                                        <Text size="11px" c="gray.5" ta="right" style={{ flex: "none", maxWidth: 88, marginLeft: "auto" }}>
                                           {t("wd.waitTurn")}
                                         </Text>
                                       ) : (
@@ -815,7 +826,7 @@ export function WagonDetailClient({
                                 })}
                               </Stack>
                             </Box>
-                          </Group>
+                          </div>
                         </Box>
                       );
                     })}

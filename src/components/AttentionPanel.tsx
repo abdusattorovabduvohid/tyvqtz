@@ -18,7 +18,7 @@ export function AttentionPanel({ items }: { items: AttentionItem[] }) {
   const { t, lang } = useI18n();
 
   return (
-    <Card p="lg" h="100%">
+    <Card p={{ base: "md", sm: "lg" }} h="100%">
       <Group gap="sm" mb={2}>
         <Text fw={800} size="15px">
           {t("home.attention")}

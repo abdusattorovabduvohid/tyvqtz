@@ -25,7 +25,7 @@ export function ActiveWagons({ rows }: { rows: ActiveWagonRow[] }) {
   const { t, lang } = useI18n();
 
   return (
-    <Card p="lg">
+    <Card p={{ base: "md", sm: "lg" }}>
       <Text fw={800} size="15px" mb={2}>
         {t("home.active")}
       </Text>
@@ -53,21 +53,18 @@ export function ActiveWagons({ rows }: { rows: ActiveWagonRow[] }) {
                 key={r.wagon.id}
                 component={Link}
                 href={`/dashboard/wagons/${r.wagon.id}`}
-                className="reveal-up"
+                className="aw-row reveal-up"
                 py="sm"
                 style={{
-                  display: "flex",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: 12,
                   textDecoration: "none",
                   animationDelay: revealDelay(i),
                   borderBottom:
                     i < rows.length - 1 ? "1px solid var(--mantine-color-gray-1)" : undefined,
                 }}
               >
-                {/* без жёстких ширин: на телефоне строка переносится, ничего не режется */}
-                <div style={{ flex: "1 1 150px", minWidth: 0 }}>
+                {/* без жёстких ширин: на телефоне статус встаёт рядом с именем,
+                    полоса — своей строкой (.aw-row в globals.css) */}
+                <div className="aw-row__name">
                   <Text fw={700} size="13.5px" c="#14264f" truncate>
                     {pickName(r.wagon, lang)}
                   </Text>
@@ -76,7 +73,7 @@ export function ActiveWagons({ rows }: { rows: ActiveWagonRow[] }) {
                   </Text>
                 </div>
 
-                <div style={{ flex: "2 1 200px", minWidth: 0 }}>
+                <div className="aw-row__bar">
                   <Box
                     style={{
                       height: 8,
@@ -110,7 +107,7 @@ export function ActiveWagons({ rows }: { rows: ActiveWagonRow[] }) {
                 </div>
 
                 {/* хватает под самый длинный статус — «Ожидает согласования» */}
-                <Group style={{ flex: "none" }} justify="flex-end">
+                <Group className="aw-row__badge" justify="flex-end">
                   <Badge
                     variant="light"
                     color={r.creationPending ? "yellow" : BADGE[r.status]}

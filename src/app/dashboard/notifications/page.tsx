@@ -213,12 +213,14 @@ export default function NotificationsPage() {
       <Stack gap="lg">
         {/* ── Браузер / телефон ── */}
         <Card>
-          <Group justify="space-between" wrap="wrap" gap="sm" mb="xs">
-            <Group gap="sm">
-              <ThemeIcon variant="light" color="steel" radius="md" size={38}>
+          <Group justify="space-between" wrap="nowrap" gap="sm" mb="xs" align="flex-start">
+            {/* текст сжимается рядом с иконкой — раньше длинная подсказка
+                уходила под иконку, а переключатель — на отдельную строку */}
+            <Group gap="sm" wrap="nowrap" align="flex-start" style={{ minWidth: 0 }}>
+              <ThemeIcon variant="light" color="steel" radius="md" size={38} style={{ flex: "none" }}>
                 <IconBell size={20} />
               </ThemeIcon>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <Text fw={600}>{t("notif.pushTitle")}</Text>
                 <Text size="xs" c="dimmed">
                   {t("notif.pushHint")}
@@ -227,6 +229,7 @@ export default function NotificationsPage() {
             </Group>
             <Switch
               size="lg"
+              style={{ flex: "none" }}
               checked={subscribed}
               disabled={!supported || !data?.push.enabled || busy === "push"}
               onChange={(e) => togglePush(e.currentTarget.checked)}
@@ -276,11 +279,11 @@ export default function NotificationsPage() {
         {/* ── Телеграм ── */}
         <Card>
           <Group justify="space-between" wrap="wrap" gap="sm" mb="xs">
-            <Group gap="sm">
-              <ThemeIcon variant="light" color="blue" radius="md" size={38}>
+            <Group gap="sm" wrap="nowrap" style={{ flex: "1 1 220px", minWidth: 0 }}>
+              <ThemeIcon variant="light" color="blue" radius="md" size={38} style={{ flex: "none" }}>
                 <IconBrandTelegram size={20} />
               </ThemeIcon>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <Text fw={600}>Telegram</Text>
                 <Text size="xs" c="dimmed">
                   {t("notif.tgHint")}

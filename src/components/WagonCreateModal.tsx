@@ -22,7 +22,6 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
-import { useMediaQuery } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import {
   IconArrowLeft,
@@ -37,6 +36,7 @@ import { useI18n } from "./I18nProvider";
 import { pickName, type Lang } from "@/lib/i18n/translations";
 import { wagonSchedule, formatDate } from "@/lib/format";
 import { OrderedUserPicker } from "./OrderedUserPicker";
+import { useIsMobile, stickyModalFooter } from "@/lib/mobile";
 
 interface StageRow {
   id: string;
@@ -169,7 +169,7 @@ function UserPills({
 export function WagonCreateModal({ opened, onClose, onCreated, types }: Props) {
   const { t, lang } = useI18n();
   // на телефоне окно во весь экран: длинную форму иначе не пролистать
-  const isMobile = useMediaQuery("(max-width: 48em)");
+  const isMobile = useIsMobile();
   const sehWord = t("wd.sehWord");
 
   const [step, setStep] = useState(0);
@@ -411,25 +411,6 @@ export function WagonCreateModal({ opened, onClose, onCreated, types }: Props) {
       setSaving(false);
     }
   }
-
-  // Кнопки прилипают к низу окна: на телефоне форма во весь экран и длинная —
-  // иначе до «Создать» надо докручивать. Отрицательные поля — чтобы полоса
-  // шла от края до края поверх отступов тела модалки.
-  const footerStyle: React.CSSProperties = {
-    position: "sticky",
-    bottom: 0,
-    zIndex: 2,
-    background: "var(--mantine-color-body)",
-    borderTop: "1px solid var(--mantine-color-gray-2)",
-    marginTop: "var(--mantine-spacing-lg)",
-    marginLeft: "calc(var(--mantine-spacing-md) * -1)",
-    marginRight: "calc(var(--mantine-spacing-md) * -1)",
-    marginBottom: "calc(var(--mantine-spacing-md) * -1)",
-    padding: "var(--mantine-spacing-sm) var(--mantine-spacing-md)",
-    // в установленном приложении внизу системная полоса «домой»
-    paddingBottom:
-      "calc(var(--mantine-spacing-sm) + env(safe-area-inset-bottom, 0px))",
-  };
 
   return (
     <Modal
@@ -755,7 +736,7 @@ export function WagonCreateModal({ opened, onClose, onCreated, types }: Props) {
             </Stepper.Step>
           </Stepper>
 
-          <Group justify="flex-end" gap="sm" style={footerStyle}>
+          <Group justify="flex-end" gap="sm" style={stickyModalFooter}>
             {step === 0 ? (
               <>
                 <Button variant="default" onClick={onClose}>

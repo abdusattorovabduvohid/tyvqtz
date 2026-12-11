@@ -55,6 +55,154 @@ a {
   .mantine-AppShell-navbar {
     padding-bottom: calc(var(--mantine-spacing-md) + env(safe-area-inset-bottom, 0px));
   }
+
+  /* и последняя карточка страницы не прячется под «дом»-полоской iPhone */
+  .mantine-AppShell-main {
+    padding-bottom: calc(var(--app-shell-padding) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ── Мобильная вёрстка ────────────────────────────────────────────────────
+   Брейкпоинт 48em — тот же, что у Mantine «sm» (hiddenFrom/visibleFrom),
+   чтобы CSS и компоненты переключались в одной точке. */
+
+/* Полоса счётчиков (главная, склад). На компьютере — строка с разделителями
+   и полосой распределения справа. На телефоне строка переносилась кусками:
+   разделитель повисал в конце строки, полоса уезжала с отступом. Там —
+   сетка 2×2 из плиток, полоса на всю ширину под ними. */
+.stat-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: var(--mantine-spacing-sm);
+}
+.stat-strip__item {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 var(--mantine-spacing-lg);
+}
+.stat-strip__item + .stat-strip__item {
+  border-left: 1px solid var(--mantine-color-gray-2);
+}
+.stat-strip__bar {
+  flex: 1 1 160px;
+  margin-left: var(--mantine-spacing-lg);
+}
+@media (max-width: 48em) {
+  .stat-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .stat-strip__item {
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--mantine-color-gray-0);
+  }
+  .stat-strip__item + .stat-strip__item {
+    border-left: 0;
+  }
+  .stat-strip__bar {
+    grid-column: 1 / -1;
+    margin: 4px 0 0;
+  }
+  /* у склада счётчик — кнопка-фильтр внутри ячейки: плиткой становится она */
+  .stat-strip__item--button {
+    padding: 0;
+    background: none;
+  }
+  .stat-strip__item--button > button {
+    width: 100%;
+    margin: 0 !important;
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 4px !important;
+    padding: 8px 10px !important;
+    border-radius: 10px !important;
+    background: var(--mantine-color-gray-0);
+  }
+  .stat-strip__item--button > button[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 1px var(--mantine-color-gray-4);
+  }
+}
+
+/* Строка вагона на главной: имя, прогресс, статус. На телефоне статус
+   встаёт рядом с именем, а полоса прогресса — отдельной строкой во всю
+   ширину; раньше строка рассыпалась на три куска. */
+.aw-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.aw-row__name {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.aw-row__bar {
+  flex: 2 1 200px;
+  min-width: 0;
+}
+.aw-row__badge {
+  flex: none;
+}
+@media (max-width: 48em) {
+  .aw-row {
+    gap: 8px 12px;
+  }
+  .aw-row__badge {
+    order: 2;
+  }
+  .aw-row__bar {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
+
+/* День позиции в карточке вагона: слева работы, справа приёмка. Ширину
+   берём у самого блока (container query), а не у экрана: на планшете
+   с открытым меню блок узкий, хотя экран широкий. Когда колонки встают
+   друг под друга, разделитель переезжает с левого края на верхний. */
+.day-box {
+  container-type: inline-size;
+}
+.day-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+.day-split__main {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.day-split__side {
+  flex: 1 1 250px;
+  min-width: 0;
+  border-left: 1px solid var(--mantine-color-gray-2);
+}
+@container (max-width: 470px) {
+  .day-split__main,
+  .day-split__side {
+    flex-basis: 100%;
+  }
+  .day-split__side {
+    border-left: 0;
+    border-top: 1px solid var(--mantine-color-gray-2);
+  }
+}
+
+/* Кнопки действия на телефоне тянутся на всю ширину поровну — в них
+   проще попасть пальцем. На компьютере стоят как обычно, справа. */
+@media (max-width: 48em) {
+  .actions-grow > * {
+    flex: 1 1 0;
+  }
 }
 
 /* Убирает задержку двойного тапа в iOS/Android: браузер перестаёт ждать

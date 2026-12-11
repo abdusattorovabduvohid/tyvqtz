@@ -15,6 +15,7 @@ import {
   TextInput,
   CopyButton,
   Tooltip,
+  Box,
 } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
@@ -189,6 +190,94 @@ export function UsersClient({
     )
     .join("\n\n");
 
+  // Куски строки — общие для таблицы (компьютер) и карточек (телефон).
+  const passwordText = (u: UserRow) =>
+    u.passwordPlain ? (
+      <Text span size="sm" ff="monospace">
+        {showPasswords ? u.passwordPlain : "••••••"}
+      </Text>
+    ) : (
+      <Text span size="sm" c="dimmed">
+        {t("users.pwUnknown")}
+      </Text>
+    );
+
+  // Кто подключил телеграм. Нужно на разборах: сотрудник говорит «мне не
+  // сообщили», а видно, что он сам не подключился — уведомлению просто
+  // некуда было прийти.
+  const notifyBadges = (u: UserRow) => (
+    <>
+      {u.telegramLinked ? (
+        <Badge
+          variant="light"
+          color="teal"
+          leftSection={<IconBrandTelegram size={12} />}
+        >
+          {u.telegramUsername ? `@${u.telegramUsername}` : t("users.tgOn")}
+        </Badge>
+      ) : (
+        <Badge variant="light" color="red">
+          {t("users.tgOff")}
+        </Badge>
+      )}
+      {(u.pushDevices ?? 0) > 0 && (
+        <Badge
+          variant="light"
+          color="gray"
+          leftSection={<IconDeviceMobile size={12} />}
+        >
+          {u.pushDevices}
+        </Badge>
+      )}
+    </>
+  );
+
+  const statusBadge = (u: UserRow) =>
+    u.isActive ? (
+      <Badge variant="dot" color="teal">
+        {t("users.active")}
+      </Badge>
+    ) : (
+      <Badge variant="dot" color="gray">
+        {t("users.inactive")}
+      </Badge>
+    );
+
+  const rowMenu = (u: UserRow) =>
+    (can("users", "update") || can("users", "delete")) && (
+      <Menu position="bottom-end" shadow="md">
+        <Menu.Target>
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            size="lg"
+            aria-label={t("common.edit")}
+          >
+            <IconDots size={18} />
+          </ActionIcon>
+        </Menu.Target>
+        <Menu.Dropdown>
+          {can("users", "update") && (
+            <Menu.Item
+              leftSection={<IconPencil size={16} />}
+              onClick={() => openEdit(u)}
+            >
+              {t("common.edit")}
+            </Menu.Item>
+          )}
+          {can("users", "delete") && (
+            <Menu.Item
+              color="red"
+              leftSection={<IconTrash size={16} />}
+              onClick={() => confirmDelete(u)}
+            >
+              {t("common.delete")}
+            </Menu.Item>
+          )}
+        </Menu.Dropdown>
+      </Menu>
+    );
+
   return (
     <Page>
       <PageHeader
@@ -210,7 +299,7 @@ export function UsersClient({
             leftSection={<IconSearch size={16} />}
             value={search}
             onChange={(e) => setSearch(e.currentTarget.value)}
-            w={280}
+            w={{ base: "100%", sm: 280 }}
           />
           <Group gap="sm">
             {NOTIFICATIONS_UI_ENABLED && noTelegram > 0 && (
@@ -305,184 +394,184 @@ export function UsersClient({
             <Text c="dimmed">{t("users.empty")}</Text>
           </Center>
         ) : (
-          <Table.ScrollContainer minWidth={tableMinWidth}>
-            <Table verticalSpacing="sm" highlightOnHover>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>{t("users.col.user")}</Table.Th>
-                  <Table.Th>{t("users.col.login")}</Table.Th>
-                  {canSeePasswords && (
-                    <Table.Th>{t("users.col.password")}</Table.Th>
+          <>
+            {/* Телефон: карточки. В таблице правка (⋯) стояла в последней
+                колонке, и до неё приходилось листать вбок мимо всех полей. */}
+            <Box hiddenFrom="sm">
+              {groups.map((g) => (
+                <Fragment key={g.id}>
+                  {roleFilter === null && (
+                    <Group
+                      gap={8}
+                      px="md"
+                      py={8}
+                      bg="var(--mantine-color-gray-0)"
+                      style={{ borderTop: "1px solid var(--mantine-color-gray-2)" }}
+                    >
+                      <Text fw={700} size="xs" tt="uppercase">
+                        {g.label}
+                      </Text>
+                      <Badge size="xs" variant="light" color="gray">
+                        {g.users.length}
+                      </Badge>
+                    </Group>
                   )}
-                  <Table.Th>{t("users.col.role")}</Table.Th>
-                  {NOTIFICATIONS_UI_ENABLED && (
-                    <Table.Th>{t("users.col.notify")}</Table.Th>
-                  )}
-                  <Table.Th>{t("users.col.status")}</Table.Th>
-                  <Table.Th w={60}></Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {groups.map((g) => (
-                  <Fragment key={g.id}>
-                    {/* Когда отдел не выбран, отбиваем группы заголовком:
-                        иначе полсотни человек идут сплошняком. */}
-                    {roleFilter === null && (
-                      <Table.Tr>
-                        <Table.Td
-                          colSpan={colCount}
-                          bg="var(--mantine-color-gray-0)"
-                        >
-                          <Group gap={8}>
-                            <Text fw={700} size="xs" tt="uppercase">
-                              {g.label}
-                            </Text>
-                            <Badge size="xs" variant="light" color="gray">
-                              {g.users.length}
+                  {g.users.map((u) => (
+                    <Group
+                      key={u.id}
+                      wrap="nowrap"
+                      align="flex-start"
+                      gap="sm"
+                      px="md"
+                      py="sm"
+                      style={{ borderTop: "1px solid var(--mantine-color-gray-2)" }}
+                    >
+                      <Avatar src={u.photo || undefined} radius="xl" color="steel">
+                        {u.firstName?.[0]}
+                        {u.lastName?.[0]}
+                      </Avatar>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <Group gap={6} wrap="nowrap">
+                          <Text fw={600} size="sm" truncate>
+                            {u.lastName} {u.firstName}
+                          </Text>
+                          {u.seh && (
+                            <Badge size="xs" variant="light" color="steel" style={{ flex: "none" }}>
+                              {t("wd.sehShort", { n: u.seh })}
                             </Badge>
-                          </Group>
-                        </Table.Td>
-                      </Table.Tr>
-                    )}
-                    {g.users.map((u, i) => (
-                      <Table.Tr
-                        key={u.id}
-                        className="reveal-up"
-                        style={{ animationDelay: revealDelay(i) }}
-                      >
-                        <Table.Td>
-                          <Group gap="sm">
-                            <Avatar
-                              src={u.photo || undefined}
-                              radius="xl"
-                              color="steel"
-                            >
-                              {u.firstName?.[0]}
-                              {u.lastName?.[0]}
-                            </Avatar>
-                            <div>
-                              <Group gap={6} wrap="nowrap">
-                                <Text fw={600} size="sm">
-                                  {u.lastName} {u.firstName}
-                                </Text>
-                                {u.seh && (
-                                  <Badge size="xs" variant="light" color="steel">
-                                    {t("wd.sehShort", { n: u.seh })}
-                                  </Badge>
-                                )}
-                              </Group>
-                              {u.middleName && (
-                                <Text size="xs" c="dimmed">
-                                  {u.middleName}
-                                </Text>
-                              )}
-                            </div>
-                          </Group>
-                        </Table.Td>
-                        <Table.Td>
-                          <Text size="sm">{u.login}</Text>
-                        </Table.Td>
-                        {/* Пароль рядом с логином: раньше его приходилось
-                            открывать в карточке каждого человека по очереди. */}
-                        {canSeePasswords && (
-                          <Table.Td>
-                            {u.passwordPlain ? (
-                              <Text size="sm" ff="monospace">
-                                {showPasswords ? u.passwordPlain : "••••••"}
-                              </Text>
-                            ) : (
-                              <Text size="sm" c="dimmed">
-                                {t("users.pwUnknown")}
-                              </Text>
-                            )}
-                          </Table.Td>
+                          )}
+                        </Group>
+                        {u.middleName && (
+                          <Text size="xs" c="dimmed">
+                            {u.middleName}
+                          </Text>
                         )}
-                        <Table.Td>
-                          <Badge variant="light" color="blue">
-                            {pickName(u.role, lang)}
-                          </Badge>
-                        </Table.Td>
-                        {/* Кто подключил телеграм. Нужно на разборах: сотрудник
-                            говорит «мне не сообщили», а видно, что он сам не
-                            подключился — уведомлению просто некуда было прийти. */}
-                        {NOTIFICATIONS_UI_ENABLED && (
-                          <Table.Td>
-                            <Group gap={6} wrap="nowrap">
-                              {u.telegramLinked ? (
-                                <Badge
-                                  variant="light"
-                                  color="teal"
-                                  leftSection={<IconBrandTelegram size={12} />}
-                                >
-                                  {u.telegramUsername
-                                    ? `@${u.telegramUsername}`
-                                    : t("users.tgOn")}
-                                </Badge>
-                              ) : (
-                                <Badge variant="light" color="red">
-                                  {t("users.tgOff")}
-                                </Badge>
-                              )}
-                              {(u.pushDevices ?? 0) > 0 && (
-                                <Badge
-                                  variant="light"
-                                  color="gray"
-                                  leftSection={<IconDeviceMobile size={12} />}
-                                >
-                                  {u.pushDevices}
-                                </Badge>
-                              )}
+                        <Text size="sm" mt={4} style={{ wordBreak: "break-all" }}>
+                          {u.login}
+                          {canSeePasswords && (
+                            <>
+                              <Text span c="dimmed">
+                                {" / "}
+                              </Text>
+                              {passwordText(u)}
+                            </>
+                          )}
+                        </Text>
+                        <Group gap={6} mt={6}>
+                          {/* роль видна по заголовку группы; при фильтре — по кнопке */}
+                          {statusBadge(u)}
+                          {NOTIFICATIONS_UI_ENABLED && notifyBadges(u)}
+                        </Group>
+                      </div>
+                      {rowMenu(u)}
+                    </Group>
+                  ))}
+                </Fragment>
+              ))}
+            </Box>
+
+            <Table.ScrollContainer minWidth={tableMinWidth} visibleFrom="sm">
+              <Table verticalSpacing="sm" highlightOnHover>
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th>{t("users.col.user")}</Table.Th>
+                    <Table.Th>{t("users.col.login")}</Table.Th>
+                    {canSeePasswords && (
+                      <Table.Th>{t("users.col.password")}</Table.Th>
+                    )}
+                    <Table.Th>{t("users.col.role")}</Table.Th>
+                    {NOTIFICATIONS_UI_ENABLED && (
+                      <Table.Th>{t("users.col.notify")}</Table.Th>
+                    )}
+                    <Table.Th>{t("users.col.status")}</Table.Th>
+                    <Table.Th w={60}></Table.Th>
+                  </Table.Tr>
+                </Table.Thead>
+                <Table.Tbody>
+                  {groups.map((g) => (
+                    <Fragment key={g.id}>
+                      {/* Когда отдел не выбран, отбиваем группы заголовком:
+                          иначе полсотни человек идут сплошняком. */}
+                      {roleFilter === null && (
+                        <Table.Tr>
+                          <Table.Td
+                            colSpan={colCount}
+                            bg="var(--mantine-color-gray-0)"
+                          >
+                            <Group gap={8}>
+                              <Text fw={700} size="xs" tt="uppercase">
+                                {g.label}
+                              </Text>
+                              <Badge size="xs" variant="light" color="gray">
+                                {g.users.length}
+                              </Badge>
                             </Group>
                           </Table.Td>
-                        )}
-                        <Table.Td>
-                          {u.isActive ? (
-                            <Badge variant="dot" color="teal">
-                              {t("users.active")}
-                            </Badge>
-                          ) : (
-                            <Badge variant="dot" color="gray">
-                              {t("users.inactive")}
-                            </Badge>
-                          )}
-                        </Table.Td>
-                        <Table.Td>
-                          {(can("users", "update") || can("users", "delete")) && (
-                            <Menu position="bottom-end" shadow="md">
-                              <Menu.Target>
-                                <ActionIcon variant="subtle" color="gray">
-                                  <IconDots size={18} />
-                                </ActionIcon>
-                              </Menu.Target>
-                              <Menu.Dropdown>
-                                {can("users", "update") && (
-                                  <Menu.Item
-                                    leftSection={<IconPencil size={16} />}
-                                    onClick={() => openEdit(u)}
-                                  >
-                                    {t("common.edit")}
-                                  </Menu.Item>
+                        </Table.Tr>
+                      )}
+                      {g.users.map((u, i) => (
+                        <Table.Tr
+                          key={u.id}
+                          className="reveal-up"
+                          style={{ animationDelay: revealDelay(i) }}
+                        >
+                          <Table.Td>
+                            <Group gap="sm">
+                              <Avatar
+                                src={u.photo || undefined}
+                                radius="xl"
+                                color="steel"
+                              >
+                                {u.firstName?.[0]}
+                                {u.lastName?.[0]}
+                              </Avatar>
+                              <div>
+                                <Group gap={6} wrap="nowrap">
+                                  <Text fw={600} size="sm">
+                                    {u.lastName} {u.firstName}
+                                  </Text>
+                                  {u.seh && (
+                                    <Badge size="xs" variant="light" color="steel">
+                                      {t("wd.sehShort", { n: u.seh })}
+                                    </Badge>
+                                  )}
+                                </Group>
+                                {u.middleName && (
+                                  <Text size="xs" c="dimmed">
+                                    {u.middleName}
+                                  </Text>
                                 )}
-                                {can("users", "delete") && (
-                                  <Menu.Item
-                                    color="red"
-                                    leftSection={<IconTrash size={16} />}
-                                    onClick={() => confirmDelete(u)}
-                                  >
-                                    {t("common.delete")}
-                                  </Menu.Item>
-                                )}
-                              </Menu.Dropdown>
-                            </Menu>
+                              </div>
+                            </Group>
+                          </Table.Td>
+                          <Table.Td>
+                            <Text size="sm">{u.login}</Text>
+                          </Table.Td>
+                          {/* Пароль рядом с логином: раньше его приходилось
+                              открывать в карточке каждого человека по очереди. */}
+                          {canSeePasswords && <Table.Td>{passwordText(u)}</Table.Td>}
+                          <Table.Td>
+                            <Badge variant="light" color="blue">
+                              {pickName(u.role, lang)}
+                            </Badge>
+                          </Table.Td>
+                          {NOTIFICATIONS_UI_ENABLED && (
+                            <Table.Td>
+                              <Group gap={6} wrap="nowrap">
+                                {notifyBadges(u)}
+                              </Group>
+                            </Table.Td>
                           )}
-                        </Table.Td>
-                      </Table.Tr>
-                    ))}
-                  </Fragment>
-                ))}
-              </Table.Tbody>
-            </Table>
-          </Table.ScrollContainer>
+                          <Table.Td>{statusBadge(u)}</Table.Td>
+                          <Table.Td>{rowMenu(u)}</Table.Td>
+                        </Table.Tr>
+                      ))}
+                    </Fragment>
+                  ))}
+                </Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
+          </>
         )}
       </Card>
 

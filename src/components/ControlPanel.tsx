@@ -262,6 +262,54 @@ export function ControlPanel({ meId }: { meId: string }) {
     });
   }
 
+  // Куски строки журнала — общие для таблицы (компьютер) и карточек (телефон).
+  const logWhere = (l: LogRow) =>
+    l.gpsLat != null && l.gpsLng != null ? (
+      <>
+        {/* Ссылка на карту: координаты сами по себе ничего не говорят,
+            а по карте видно место. */}
+        <Text
+          size="xs"
+          component="a"
+          href={`https://www.google.com/maps?q=${l.gpsLat},${l.gpsLng}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          c="steel.7"
+          fw={600}
+        >
+          {t("control.gps")} ±{Math.round(l.gpsAccuracy ?? 0)} m
+        </Text>
+        <Text size="xs" c="dimmed">
+          {[l.ipCity, l.ipCountry].filter(Boolean).join(", ") || l.ip}
+        </Text>
+      </>
+    ) : (
+      <>
+        <Text size="xs">
+          {[l.ipCity, l.ipCountry].filter(Boolean).join(", ") || "—"}
+        </Text>
+        <Text size="xs" c="dimmed">
+          {l.ip ?? "—"} · {t("control.byIp")}
+        </Text>
+      </>
+    );
+
+  const logResult = (l: LogRow) =>
+    l.success ? (
+      <Badge color="green" variant="light" size="sm">
+        {t("control.ok")}
+      </Badge>
+    ) : (
+      <Badge
+        color="red"
+        variant="light"
+        size="sm"
+        leftSection={<IconAlertTriangle size={11} />}
+      >
+        {t(`control.reason.${l.reason ?? "bad_password"}`)}
+      </Badge>
+    );
+
   if (!data) {
     return (
       <Group justify="center" py="xl">
@@ -474,14 +522,14 @@ export function ControlPanel({ meId }: { meId: string }) {
                     </Text>
                     <Group gap="xs" mt={6}>
                       <Button
-                        size="compact-xs"
+                        size="xs"
                         color="teal"
                         onClick={() => deviceAction(d, "approve")}
                       >
                         {t("control.devicesApprove")}
                       </Button>
                       <Button
-                        size="compact-xs"
+                        size="xs"
                         color="red"
                         variant="light"
                         onClick={() => deviceAction(d, "remove")}
@@ -598,7 +646,7 @@ export function ControlPanel({ meId }: { meId: string }) {
                     {p.id !== meId && (
                       <Tooltip label={t("control.kick")}>
                         <Button
-                          size="compact-xs"
+                          size="compact-sm"
                           color="red"
                           variant="light"
                           onClick={() => confirmKick(p)}
@@ -629,7 +677,39 @@ export function ControlPanel({ meId }: { meId: string }) {
         </Group>
 
         <Card withBorder radius="md" padding={0}>
-          <ScrollArea>
+          {/* Телефон: карточки. Таблица в 760 px листалась вбок, и результат
+              входа — ради чего журнал и смотрят — был за краем экрана. */}
+          <Box hiddenFrom="sm">
+            {data.logs.map((l, i) => (
+              <Box
+                key={l.id}
+                px="sm"
+                py="xs"
+                style={{
+                  borderTop: i ? "1px solid var(--mantine-color-gray-2)" : undefined,
+                  background: l.success ? undefined : "var(--mantine-color-red-0)",
+                }}
+              >
+                <Group justify="space-between" wrap="nowrap" align="flex-start" gap="xs">
+                  <Box style={{ minWidth: 0 }}>
+                    <Text size="sm" fw={600} truncate>
+                      {l.name ?? t("control.unknown")}
+                    </Text>
+                    <Text size="xs" c="dimmed" truncate>
+                      {l.loginTried} · {new Date(l.createdAt).toLocaleString()}
+                    </Text>
+                  </Box>
+                  <Box style={{ flex: "none" }}>{logResult(l)}</Box>
+                </Group>
+                <Text size="xs" mt={4}>
+                  {deviceLine(l)}
+                </Text>
+                {logWhere(l)}
+              </Box>
+            ))}
+          </Box>
+
+          <ScrollArea visibleFrom="sm">
             <Table striped highlightOnHover miw={760} verticalSpacing="xs">
               <Table.Thead>
                 <Table.Tr>
@@ -666,53 +746,8 @@ export function ControlPanel({ meId }: { meId: string }) {
                     <Table.Td>
                       <Text size="xs">{deviceLine(l)}</Text>
                     </Table.Td>
-                    <Table.Td>
-                      {l.gpsLat != null && l.gpsLng != null ? (
-                        <>
-                          {/* Ссылка на карту: координаты сами по себе
-                              ничего не говорят, а по карте видно место. */}
-                          <Text
-                            size="xs"
-                            component="a"
-                            href={`https://www.google.com/maps?q=${l.gpsLat},${l.gpsLng}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            c="steel.7"
-                            fw={600}
-                          >
-                            {t("control.gps")} ±{Math.round(l.gpsAccuracy ?? 0)} m
-                          </Text>
-                          <Text size="xs" c="dimmed">
-                            {[l.ipCity, l.ipCountry].filter(Boolean).join(", ") || l.ip}
-                          </Text>
-                        </>
-                      ) : (
-                        <>
-                          <Text size="xs">
-                            {[l.ipCity, l.ipCountry].filter(Boolean).join(", ") || "—"}
-                          </Text>
-                          <Text size="xs" c="dimmed">
-                            {l.ip ?? "—"} · {t("control.byIp")}
-                          </Text>
-                        </>
-                      )}
-                    </Table.Td>
-                    <Table.Td>
-                      {l.success ? (
-                        <Badge color="green" variant="light" size="sm">
-                          {t("control.ok")}
-                        </Badge>
-                      ) : (
-                        <Badge
-                          color="red"
-                          variant="light"
-                          size="sm"
-                          leftSection={<IconAlertTriangle size={11} />}
-                        >
-                          {t(`control.reason.${l.reason ?? "bad_password"}`)}
-                        </Badge>
-                      )}
-                    </Table.Td>
+                    <Table.Td>{logWhere(l)}</Table.Td>
+                    <Table.Td>{logResult(l)}</Table.Td>
                   </Table.Tr>
                 ))}
               </Table.Tbody>

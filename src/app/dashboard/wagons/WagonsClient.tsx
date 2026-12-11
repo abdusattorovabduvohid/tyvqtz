@@ -13,6 +13,7 @@ import {
   ThemeIcon,
   SegmentedControl,
   Box,
+  Group,
 } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
@@ -135,13 +136,36 @@ export function WagonsClient({
       />
 
       {wagons.length > 0 && (
-        <Box style={{ overflowX: "auto" }} mb="lg">
-          <SegmentedControl
-            value={statusFilter}
-            onChange={setStatusFilter}
-            data={segData}
-          />
-        </Box>
+        <>
+          <Box visibleFrom="md" style={{ overflowX: "auto" }} mb="lg">
+            <SegmentedControl
+              value={statusFilter}
+              onChange={setStatusFilter}
+              data={segData}
+            />
+          </Box>
+          {/* Телефон и планшет: пять фильтров в одну полосу не влезали и
+              уезжали за край — что их можно листать вбок, никто не видел.
+              Здесь они переносятся по строкам, видны все сразу. */}
+          <Group hiddenFrom="md" gap={6} mb="md">
+            {segData.map((d) => {
+              const on = statusFilter === d.value;
+              return (
+                <Button
+                  key={d.value}
+                  size="xs"
+                  radius="xl"
+                  variant={on ? "filled" : "light"}
+                  color={on ? "steel" : "gray"}
+                  onClick={() => setStatusFilter(d.value)}
+                  aria-pressed={on}
+                >
+                  {d.label}
+                </Button>
+              );
+            })}
+          </Group>
+        </>
       )}
 
       {wagons.length === 0 ? (
@@ -162,7 +186,7 @@ export function WagonsClient({
           </Center>
         </Card>
       ) : (
-        <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="lg">
+        <SimpleGrid cols={{ base: 1, lg: 2 }} spacing={{ base: "md", sm: "lg" }}>
           {filtered.map((w, i) => (
             <WagonCard
               key={w.id}

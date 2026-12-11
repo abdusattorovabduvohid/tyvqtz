@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Card, Text, Box, Tooltip, Group } from "@mantine/core";
+import { Card, Text, Box, Tooltip } from "@mantine/core";
 import { useI18n } from "./I18nProvider";
 import { revealDelay } from "@/lib/anim";
 
@@ -61,24 +61,19 @@ export function WagonStats({ counts }: { counts: WagonStatCounts }) {
   const total = counts.total || 0;
 
   return (
-    <Card p="md" mb="md">
-      {/* wrap — на узком экране счётчики переносятся, а не режутся */}
-      <Group gap={0} align="center">
+    <Card p={{ base: "sm", sm: "md" }} mb="md">
+      {/* компьютер — строка с разделителями, телефон — плитки 2×2
+          (.stat-strip в globals.css) */}
+      <div className="stat-strip">
         {ITEMS.map((item, i) => (
           <Box
             key={item.key}
             component={Link}
             href={`/dashboard/wagons?status=${item.key}`}
-            className="reveal-up lift-sm"
-            px="lg"
+            className="stat-strip__item reveal-up lift-sm"
             style={{
-              display: "flex",
-              flex: "none",
-              alignItems: "baseline",
-              gap: 8,
               textDecoration: "none",
               animationDelay: revealDelay(i),
-              borderRight: i < ITEMS.length - 1 ? "1px solid var(--mantine-color-gray-2)" : undefined,
             }}
           >
             <CountUp value={counts[item.key]} color={item.hex} />
@@ -91,11 +86,8 @@ export function WagonStats({ counts }: { counts: WagonStatCounts }) {
         {/* Полоса распределения — занимает остаток строки */}
         {total > 0 && (
           <Box
-            ml="lg"
-            mt={{ base: "sm", sm: 0 }}
+            className="stat-strip__bar"
             style={{
-              // на телефоне полоса уезжает на свою строку во всю ширину
-              flex: "1 1 160px",
               display: "flex",
               height: 7,
               borderRadius: 999,
@@ -126,7 +118,7 @@ export function WagonStats({ counts }: { counts: WagonStatCounts }) {
             })}
           </Box>
         )}
-      </Group>
+      </div>
     </Card>
   );
 }

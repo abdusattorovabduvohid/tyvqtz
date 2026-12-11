@@ -209,12 +209,12 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
                 {creations.map((c) => (
                   <Card
                     key={c.wagonId}
-                    p="lg"
+                    p={{ base: "md", sm: "lg" }}
                     withBorder
                     style={{ borderLeft: "4px solid var(--mantine-color-yellow-5)" }}
                   >
-                    <Group justify="space-between" mb="xs">
-                      <Badge variant="light" color="yellow">
+                    <Group justify="space-between" mb="xs" wrap="nowrap">
+                      <Badge variant="light" color="yellow" style={{ minWidth: 0 }}>
                         {t("wagons.awaitingCreation")}
                       </Badge>
                       <Button
@@ -237,7 +237,8 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
                       </Text>
                       {c.myDecision === "pending" ? (
                         c.myTurn ? (
-                          <Group gap="xs">
+                          // на телефоне кнопки — во всю ширину карточки
+                          <Group gap="xs" justify="flex-end" className="actions-grow" style={{ flex: "1 1 220px" }}>
                             <Button
                               color="teal"
                               leftSection={<IconThumbUp size={16} />}
@@ -393,8 +394,8 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
                       ))}
                     </Box>
 
-                    {/* приёмка */}
-                    <Group justify="flex-end" gap="xs">
+                    {/* приёмка; на телефоне кнопки — во всю ширину, пополам */}
+                    <Group justify="flex-end" gap="xs" className="actions-grow">
                       <Button
                         color="red"
                         variant="subtle"
@@ -431,7 +432,7 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
                 {[...groups.values()].map((g) => {
                   const isOpen = opened.has(g.wagon.id);
                   return (
-                    <Card key={g.wagon.id} p="lg">
+                    <Card key={g.wagon.id} p={{ base: "md", sm: "lg" }}>
                       <Group
                         justify="space-between"
                         wrap="nowrap"

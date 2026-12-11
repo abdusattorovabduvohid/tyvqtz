@@ -13,11 +13,13 @@ import {
   Text,
   Box,
   LoadingOverlay,
+  SimpleGrid,
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { notifications } from "@mantine/notifications";
 import { apiFetch, showError } from "@/lib/client";
 import { useI18n } from "@/components/I18nProvider";
+import { useIsMobile } from "@/lib/mobile";
 
 export interface UserRow {
   id: string;
@@ -54,6 +56,9 @@ export function UserFormModal({
 }: Props) {
   const editing = Boolean(initial);
   const { t } = useI18n();
+  // на телефоне — во весь экран: поля по одному в строку, клавиатура не
+  // закрывает половину окна
+  const isMobile = useIsMobile();
   const [saving, setSaving] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
 
@@ -161,6 +166,7 @@ export function UserFormModal({
       onClose={onClose}
       title={editing ? t("users.modalEdit") : t("users.modalNew")}
       size="lg"
+      fullScreen={isMobile}
     >
       <Box pos="relative">
         <LoadingOverlay visible={saving} />
@@ -177,7 +183,7 @@ export function UserFormModal({
               </Avatar>
             </Group>
 
-            <Group grow>
+            <SimpleGrid cols={{ base: 1, sm: 2 }}>
               <TextInput
                 label={t("users.firstName")}
                 placeholder="Иван"
@@ -190,8 +196,8 @@ export function UserFormModal({
                 withAsterisk
                 {...form.getInputProps("lastName")}
               />
-            </Group>
-            <Group grow>
+            </SimpleGrid>
+            <SimpleGrid cols={{ base: 1, sm: 2 }}>
               <TextInput
                 label={t("users.middleName")}
                 placeholder="Иванович"
@@ -203,7 +209,7 @@ export function UserFormModal({
                 description={t("users.sehHint")}
                 {...form.getInputProps("seh")}
               />
-            </Group>
+            </SimpleGrid>
 
             <TextInput
               label={t("login.login")}
@@ -213,7 +219,7 @@ export function UserFormModal({
               {...form.getInputProps("login")}
             />
 
-            <Group grow>
+            <SimpleGrid cols={{ base: 1, sm: 2 }}>
               {/* Пароль известен — показываем его как есть; если в базе его
                   нет (человек заведён до этой правки), поле пустое и
                   подпись объясняет, что старый пароль восстановить нельзя. */}
@@ -242,7 +248,7 @@ export function UserFormModal({
                 searchable
                 {...form.getInputProps("roleId")}
               />
-            </Group>
+            </SimpleGrid>
 
             <Group justify="flex-end" mt="sm">
               <Button variant="default" onClick={onClose}>

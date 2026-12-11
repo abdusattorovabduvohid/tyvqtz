@@ -132,17 +132,18 @@ export function RolesClient({ initialRoles }: { initialRoles: RoleRow[] }) {
         }
       />
 
-      <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="lg">
+      <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing={{ base: "md", sm: "lg" }}>
         {roles.map((r, i) => (
           <Card
             key={r.id}
-            p="lg"
+            p={{ base: "md", sm: "lg" }}
             h="100%"
             className="reveal-up lift"
             style={{ animationDelay: revealDelay(i) }}
           >
-            <Group justify="space-between" mb="md">
-              <Group gap="sm">
+            {/* длинное имя роли переносится, а меню (⋯) остаётся справа */}
+            <Group justify="space-between" mb="md" wrap="nowrap" align="flex-start">
+              <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
                 <ThemeIcon
                   size={44}
                   radius="md"
@@ -155,8 +156,10 @@ export function RolesClient({ initialRoles }: { initialRoles: RoleRow[] }) {
                     <IconShieldHalf size={24} />
                   )}
                 </ThemeIcon>
-                <div>
-                  <Text fw={700}>{pickName(r, lang)}</Text>
+                <div style={{ minWidth: 0 }}>
+                  <Text fw={700} style={{ wordBreak: "break-word" }}>
+                    {pickName(r, lang)}
+                  </Text>
                   <Text size="xs" c="dimmed">
                     {t("roles.usersCount", { n: r._count?.users ?? 0 })}
                   </Text>
@@ -166,7 +169,7 @@ export function RolesClient({ initialRoles }: { initialRoles: RoleRow[] }) {
               {(can("roles", "update") || can("roles", "delete")) && (
                 <Menu position="bottom-end" shadow="md">
                   <Menu.Target>
-                    <ActionIcon variant="subtle" color="gray">
+                    <ActionIcon variant="subtle" color="gray" size="lg" style={{ flex: "none" }}>
                       <IconDots size={18} />
                     </ActionIcon>
                   </Menu.Target>

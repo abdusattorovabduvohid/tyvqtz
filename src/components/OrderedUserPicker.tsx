@@ -10,8 +10,14 @@ import {
   Select,
   Badge,
   Avatar,
+  Box,
 } from "@mantine/core";
-import { IconGripVertical, IconX } from "@tabler/icons-react";
+import {
+  IconChevronDown,
+  IconChevronUp,
+  IconGripVertical,
+  IconX,
+} from "@tabler/icons-react";
 import { useI18n } from "./I18nProvider";
 
 export interface UserOption {
@@ -25,7 +31,9 @@ interface Props {
   onChange: (ids: string[]) => void;
 }
 
-// Список ответственных с порядковыми номерами и изменением порядка через drag&drop.
+// Список ответственных с порядковыми номерами. Порядок меняется перетаскиванием
+// мышью или стрелками ↑↓: на телефоне HTML5 drag&drop не срабатывает от пальца,
+// и до стрелок поменять очередь с телефона было нельзя.
 export function OrderedUserPicker({ options, value, onChange }: Props) {
   const { t } = useI18n();
   const map = new Map(options.map((o) => [o.value, o.label]));
@@ -94,11 +102,9 @@ export function OrderedUserPicker({ options, value, onChange }: Props) {
               }}
             >
               <Group gap="sm" wrap="nowrap">
-                <IconGripVertical
-                  size={18}
-                  color="var(--mantine-color-gray-5)"
-                  style={{ flexShrink: 0 }}
-                />
+                <Box visibleFrom="sm" style={{ display: "flex", flexShrink: 0 }}>
+                  <IconGripVertical size={18} color="var(--mantine-color-gray-5)" />
+                </Box>
                 <Badge
                   size="lg"
                   circle
@@ -108,20 +114,44 @@ export function OrderedUserPicker({ options, value, onChange }: Props) {
                 >
                   {index + 1}
                 </Badge>
-                <Avatar size={28} radius="xl" color="steel">
+                {/* на телефоне без аватара — место под ФИО рядом со стрелками */}
+                <Avatar size={28} radius="xl" color="steel" visibleFrom="sm">
                   {initials(map.get(id) ?? "")}
                 </Avatar>
                 <Text size="sm" style={{ flex: 1 }} truncate>
                   {map.get(id) ?? id}
                 </Text>
-                <ActionIcon
-                  variant="subtle"
-                  color="red"
-                  onClick={() => remove(id)}
-                  style={{ flexShrink: 0 }}
-                >
-                  <IconX size={16} />
-                </ActionIcon>
+                <Group gap={2} wrap="nowrap" style={{ flexShrink: 0 }}>
+                  <ActionIcon
+                    variant="subtle"
+                    color="gray"
+                    size="lg"
+                    disabled={index === 0}
+                    onClick={() => reorder(index, index - 1)}
+                    aria-label={t("common.moveUp")}
+                  >
+                    <IconChevronUp size={16} />
+                  </ActionIcon>
+                  <ActionIcon
+                    variant="subtle"
+                    color="gray"
+                    size="lg"
+                    disabled={index === value.length - 1}
+                    onClick={() => reorder(index, index + 1)}
+                    aria-label={t("common.moveDown")}
+                  >
+                    <IconChevronDown size={16} />
+                  </ActionIcon>
+                  <ActionIcon
+                    variant="subtle"
+                    color="red"
+                    size="lg"
+                    onClick={() => remove(id)}
+                    aria-label={t("common.delete")}
+                  >
+                    <IconX size={16} />
+                  </ActionIcon>
+                </Group>
               </Group>
             </Paper>
           ))}

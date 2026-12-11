@@ -179,25 +179,24 @@ export function HisobotClient({ report, isToday }: { report: Report | null; isTo
       />
 
       {report.isStock && (
-        <Card p="md" mb="md">
-          {/* wrap — на узком экране счётчики переносятся, а не режутся */}
-          <Group gap={0} align="center">
+        <Card p={{ base: "sm", sm: "md" }} mb="md">
+          {/* компьютер — строка с разделителями, телефон — плитки 2×2
+              (.stat-strip в globals.css) */}
+          <div className="stat-strip">
             <Counter
               value={total}
               label={t("hisobot.kpi.total")}
               color={C.text}
               active={filter === "all"}
-              divider
               onClick={() => pickFilter("all")}
             />
-            {STATUSES.map((s, i) => (
+            {STATUSES.map((s) => (
               <Counter
                 key={s}
                 value={counts[s]}
                 label={t(`hisobot.kpi.${s}`)}
                 color={STATUS_COLOR[s]}
                 active={filter === s}
-                divider={i < STATUSES.length - 1}
                 onClick={() => pickFilter(s)}
               />
             ))}
@@ -205,10 +204,8 @@ export function HisobotClient({ report, isToday }: { report: Report | null; isTo
             {/* Полоса распределения — занимает остаток строки */}
             {total > 0 && (
               <Box
-                ml="lg"
-                mt={{ base: "sm", sm: 0 }}
+                className="stat-strip__bar"
                 style={{
-                  flex: "1 1 160px",
                   display: "flex",
                   height: 7,
                   borderRadius: 999,
@@ -233,7 +230,7 @@ export function HisobotClient({ report, isToday }: { report: Report | null; isTo
                 )}
               </Box>
             )}
-          </Group>
+          </div>
         </Card>
       )}
 
@@ -467,16 +464,15 @@ function Header({ title, subtitle, fresh, freshText, freshSub }: {
 }
 
 /** Счётчик в полосе сводки: число и подпись; нажатие — фильтр таблицы. */
-function Counter({ value, label, color, active, divider, onClick }: {
-  value: number; label: string; color: string; active: boolean; divider: boolean; onClick: () => void;
+function Counter({ value, label, color, active, onClick }: {
+  value: number; label: string; color: string; active: boolean; onClick: () => void;
 }) {
+  // Разделители между счётчиками и плитки на телефоне — в .stat-strip
+  // (globals.css): там же кнопка растягивается на всю плитку.
   return (
     <Box
-      style={{
-        flex: "none",
-        padding: "2px 0",
-        borderRight: divider ? `1px solid ${C.lineSoft}` : undefined,
-      }}
+      className="stat-strip__item stat-strip__item--button"
+      style={{ padding: "2px 0" }}
     >
       <UnstyledButton
         onClick={onClick}
