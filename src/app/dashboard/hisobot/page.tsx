@@ -12,7 +12,9 @@ import { HisobotClient } from "./HisobotClient";
 // (суперадмину — всегда).
 export const dynamic = "force-dynamic";
 
-export default async function HisobotPage() {
+export default async function HisobotPage({ searchParams }: {
+  searchParams: Promise<{ ombor?: string | string[] }>;
+}) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (!can(user.role, "hisobot", "view")) redirect("/dashboard");
@@ -37,5 +39,10 @@ export default async function HisobotPage() {
   const asOf = report ? new Date(report.fileModifiedAt ?? report.uploadedAt) : null;
   const isToday = asOf ? asOf >= tashkentDayStart(new Date()) : false;
 
-  return <HisobotClient report={report} isToday={isToday} telegram={telegram} />;
+  // Выбранный склад (?ombor=38) — чтобы ссылка открывала сразу его.
+  // Неизвестное имя страница просто проигнорирует.
+  const { ombor } = await searchParams;
+  const initialPlace = typeof ombor === "string" ? ombor : null;
+
+  return <HisobotClient report={report} isToday={isToday} telegram={telegram} initialPlace={initialPlace} />;
 }

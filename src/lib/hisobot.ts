@@ -13,6 +13,7 @@ import { createHash, timingSafeEqual } from "crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { getSetting, HISOBOT_KEY_HASH } from "./settings";
+import { cleanReport, isErr, rolesOf } from "./stock";
 
 export type Cell = string | number | null;
 /** Знаков после запятой у числа; null — формат «Общий», показываем как есть. */
@@ -260,10 +261,13 @@ export async function parseReport(buf: Buffer): Promise<ParsedReport> {
 
   // Если второй этаж везде одинаковый («Остаток склада» над каждым складом),
   // он ничего не добавляет — оставляем только верхнюю подпись. Если разный
-  // («Кол-во | Сумма») — склеиваем: «Остаток · Сумма».
-  if (sub && new Set(sub.filter(Boolean)).size > 1) {
+  // («Кол-во | Сумма») — склеиваем: «Остаток · Сумма». «ошибка конвертации»
+  // во втором этаже — не подпись: 1С пишет её над складом, где не смогла
+  // сложить разные единицы (см. stock.ts).
+  const subText = sub?.map((s) => (isErr(s) ? "" : s));
+  if (subText && new Set(subText.filter(Boolean)).size > 1) {
     labels = labels.map((t, i) =>
-      [t, sub[i]].filter((x, j, a) => x && a.indexOf(x) === j).join(" · ")
+      [t, subText[i]].filter((x, j, a) => x && a.indexOf(x) === j).join(" · ")
     );
   }
   let group = labels.map((_, i) => !!sub?.[i]);
@@ -305,24 +309,13 @@ export async function parseReport(buf: Buffer): Promise<ParsedReport> {
   rows = mergeByItem(columns, group, rows.map(pick));
   const total = totalRow ? pick(totalRow) : null;
 
+  // «ошибка конвертации» в колонке чисел — всё равно колонка чисел.
   const numeric = columns.map((_, c) => {
     const vals = rows.map((r) => r.cells[c]).filter((v) => v !== null);
-    return vals.length > 0 && vals.every((v) => typeof v === "number");
+    return vals.length > 0 && vals.every((v) => typeof v === "number" || isErr(v));
   });
 
-  const find = (re: RegExp, inGroup = false) =>
-    columns.findIndex((c, i) => re.test(c) && group[i] === inGroup);
-  const roles: Roles = {
-    num: find(/^№/),
-    code: find(/^код$/i),
-    name: find(/номенклатура|наименование/i),
-    unit: find(/единица|ед\.?\s*изм/i),
-    min: find(/минимальн/i),
-    max: find(/максимальн/i),
-    rest: find(/^остаток$/i),
-    workshops: find(/цех/i),
-    whTotal: find(/^итого$/i, true),
-  };
+  const roles = rolesOf(columns, group);
   const isStock = roles.min >= 0 && roles.max >= 0 && roles.rest >= 0 && roles.name >= 0;
 
   return {
@@ -364,7 +357,7 @@ export async function loadLatestReport(): Promise<Report | null> {
   const row = await prisma.stockReport.findFirst({ orderBy: { uploadedAt: "desc" } });
   if (!row) return null;
   return {
-    ...(row.data as unknown as ParsedReport),
+    ...cleanReport(row.data as unknown as ParsedReport),
     fileName: row.fileName,
     fileModifiedAt: row.fileModifiedAt?.toISOString() ?? null,
     uploadedAt: row.uploadedAt.toISOString(),

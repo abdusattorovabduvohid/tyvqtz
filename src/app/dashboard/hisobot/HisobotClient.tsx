@@ -3,6 +3,7 @@
 import { Fragment, useMemo, useState } from "react";
 import {
   Box,
+  Button,
   Card,
   Group,
   SegmentedControl,
@@ -15,6 +16,7 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import {
+  IconAlertTriangle,
   IconChevronDown,
   IconFileSpreadsheet,
   IconSearch,
@@ -22,7 +24,9 @@ import {
 import { Page } from "@/components/Page";
 import { useI18n } from "@/components/I18nProvider";
 import type { Cell, Dec, Report } from "@/lib/hisobot";
+import { holds, isErr, placesOf, stockState, type Place } from "@/lib/stock";
 import { TelegramLink, TelegramSend } from "./TelegramLink";
+import { PlaceTabs, type PlaceTab } from "./PlaceTabs";
 
 // Тысячи строк на слабом телефоне рисуются секундами. Показываем первые
 // LIMIT, остальное — через поиск.
@@ -40,15 +44,23 @@ const C = {
   low: "#dc2626",
   ok: "#0d9488",
   high: "#d97706",
+  unknown: "#64748b",
   stale: "#b45309",
+  // предупреждение об ошибке 1С — приглушённый янтарь, не тревожный красный
+  warnBg: "#fffbeb",
+  warnLine: "#fde68a",
+  warnText: "#92400e",
 };
 
-type Status = "low" | "ok" | "high";
+// unknown — 1С вместо остатка написала «ошибка конвертации» (см. stock.ts).
+type Status = "low" | "ok" | "high" | "unknown";
 type Filter = "all" | Status;
 type View = "compact" | "full";
 
-const STATUS_COLOR: Record<Status, string> = { low: C.low, ok: C.ok, high: C.high };
+const STATUS_COLOR: Record<Status, string> = { low: C.low, ok: C.ok, high: C.high, unknown: C.unknown };
+// Счётчики сводки. «Неизвестно» — не счётчик, а отдельная плашка под ней.
 const STATUSES: Status[] = ["low", "ok", "high"];
+const BAR: Status[] = ["low", "ok", "high", "unknown"];
 
 const NUM: React.CSSProperties = { fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
 
@@ -83,6 +95,11 @@ function show(v: Cell, dec: Dec = null): string {
   return typeof v === "number" ? numFmt(dec).format(v) : v;
 }
 
+/** То же для сводных колонок: ошибку 1С вместо числа показываем прочерком. */
+function showNum(v: Cell, dec: Dec = null): string {
+  return isErr(v) ? "—" : show(v, dec);
+}
+
 const num = (v: Cell) => (typeof v === "number" ? v : null);
 const str = (v: Cell) => (v === null ? "" : String(v));
 const maxDec = (a: Dec, b: Dec): Dec => (a === null || b === null ? null : Math.max(a, b));
@@ -90,21 +107,18 @@ const round = (n: number) => Math.round(n * 1e9) / 1e9;
 
 // ─── Состояние запаса ───
 
-// Пустой остаток в 1С означает ноль — такая позиция тоже ниже минимума.
+// Правило общее с телеграмом (stock.ts): пустой остаток — ноль, такая
+// позиция тоже ниже минимума; ошибка 1С вместо остатка — «неизвестно».
 function statusOf(row: Cell[], r: Report["roles"]): Status {
-  const rest = num(row[r.rest]) ?? 0;
-  const min = num(row[r.min]);
-  const max = num(row[r.max]);
-  if (min !== null && min > 0 && rest < min) return "low";
-  if (max !== null && max > 0 && rest > max) return "high";
-  return "ok";
+  const s = stockState(row[r.rest], row[r.min], row[r.max]);
+  return s === "out" ? "low" : s;
 }
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
 // ─── Страница ───
 
-export function HisobotClient({ report, isToday, telegram }: {
+export function HisobotClient({ report, isToday, telegram, initialPlace }: {
   report: Report | null;
   isToday: boolean;
   /**
@@ -113,6 +127,8 @@ export function HisobotClient({ report, isToday, telegram }: {
    * (она только у суперадмина).
    */
   telegram: { linked: boolean; sendTo: number | null } | null;
+  /** Место хранения из адреса страницы (?ombor=…). */
+  initialPlace: string | null;
 }) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
@@ -124,24 +140,47 @@ export function HisobotClient({ report, isToday, telegram }: {
     () => (report?.isStock ? report.rows.map((row) => statusOf(row, report.roles)) : []),
     [report]
   );
+
+  // Места хранения со счётчиками позиций — для ряда кнопок.
+  const places = useMemo<PlaceTab[]>(() => {
+    if (!report?.isStock) return [];
+    return placesOf(report).map((p) => ({
+      ...p,
+      count: report.rows.reduce((n, row) => n + (holds(row[p.col]) ? 1 : 0), 0),
+    }));
+  }, [report]);
+
+  const [placeKey, setPlaceKey] = useState<string | null>(() =>
+    initialPlace && places.some((p) => p.key === initialPlace) ? initialPlace : null
+  );
+  const place = places.find((p) => p.key === placeKey) ?? null;
+
+  // Строки выбранного места: всё, что там лежит. Без выбора — весь отчёт.
+  const scope = useMemo(() => {
+    if (!report) return [];
+    const out: number[] = [];
+    report.rows.forEach((row, i) => {
+      if (!place || holds(row[place.col])) out.push(i);
+    });
+    return out;
+  }, [report, place]);
+
   const counts = useMemo(() => {
-    const c = { low: 0, ok: 0, high: 0 };
-    statuses.forEach((s) => c[s]++);
+    const c: Record<Status, number> = { low: 0, ok: 0, high: 0, unknown: 0 };
+    if (statuses.length) scope.forEach((i) => c[statuses[i]]++);
     return c;
-  }, [statuses]);
+  }, [scope, statuses]);
 
   // Индексы строк после фильтра и поиска — по ним же раскрытие и номера.
   const shown = useMemo(() => {
     if (!report) return [];
     const q = query.trim().replace(/\s+/g, " ").toLowerCase();
-    const out: number[] = [];
-    report.rows.forEach((row, i) => {
-      if (filter !== "all" && statuses[i] !== filter) return;
-      if (q && !row.some((v) => v !== null && String(v).toLowerCase().includes(q))) return;
-      out.push(i);
+    return scope.filter((i) => {
+      if (filter !== "all" && statuses[i] !== filter) return false;
+      const row = report.rows[i];
+      return !q || row.some((v) => v !== null && String(v).toLowerCase().includes(q));
     });
-    return out;
-  }, [report, statuses, query, filter]);
+  }, [report, scope, statuses, query, filter]);
 
   if (!report) {
     return (
@@ -157,7 +196,7 @@ export function HisobotClient({ report, isToday, telegram }: {
   }
 
   const { roles } = report;
-  const total = report.rows.length;
+  const total = scope.length;
   const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0);
   const narrowing = filter !== "all" || query.trim() !== "";
   const visible = shown.slice(0, LIMIT);
@@ -165,6 +204,14 @@ export function HisobotClient({ report, isToday, telegram }: {
   const asOf = new Date(report.fileModifiedAt ?? report.uploadedAt);
   const unitOf = (i: number) => (roles.unit >= 0 ? str(report.rows[i][roles.unit]) : "");
   const statusLabel = (s: Status) => t(`hisobot.status.${s}`);
+  const placeLabel = place ? (place.kind === "workshops" ? t("hisobot.col.workshops") : place.short) : "";
+  const emptyText = total === 0 ? t("hisobot.place.empty") : t("hisobot.notFound");
+  const cols = place ? 8 : 9;
+
+  // «Итого» по складам внизу — только если 1С смогла его посчитать: сумма
+  // килограммов со штуками — это «ошибка конвертации», а не число.
+  const footTotal = roles.whTotal >= 0 ? report.total?.[roles.whTotal] ?? null : null;
+  const showFoot = !!report.total && !narrowing && !place && typeof footTotal === "number";
 
   const toggle = (i: number) =>
     setOpen((prev) => {
@@ -175,6 +222,24 @@ export function HisobotClient({ report, isToday, telegram }: {
     });
 
   const pickFilter = (f: Filter) => setFilter((cur) => (cur === f && f !== "all" ? "all" : f));
+
+  // Выбор места — в адрес страницы, чтобы он пережил обновление и его можно
+  // было переслать ссылкой. replaceState, а не router: страница целиком
+  // приходит с сервера, и перезапрашивать отчёт ради фильтра незачем.
+  const pickPlace = (key: string | null) => {
+    setPlaceKey(key);
+    setOpen(new Set());
+    const url = new URL(window.location.href);
+    if (key) url.searchParams.set("ombor", key);
+    else url.searchParams.delete("ombor");
+    window.history.replaceState(window.history.state, "", url);
+  };
+
+  /** Общий остаток: число или прочерк, если 1С его не посчитала. */
+  const restText = (i: number) => {
+    const v = report.rows[i][roles.rest];
+    return typeof v === "string" ? "—" : show(v ?? 0, report.dec[i][roles.rest] ?? 0);
+  };
 
   return (
     <Page>
@@ -188,6 +253,16 @@ export function HisobotClient({ report, isToday, telegram }: {
         freshSub={isToday ? undefined : t("hisobot.lastAt", { date: dateTimeFmt.format(asOf) })}
       />
 
+      {report.isStock && places.length > 0 && (
+        <PlaceTabs
+          places={places}
+          value={placeKey}
+          total={report.rows.length}
+          onChange={pickPlace}
+          t={t}
+        />
+      )}
+
       {report.isStock && (
         <Card p={{ base: "sm", sm: "md" }} mb="md">
           {/* компьютер — строка с разделителями, телефон — плитки 2×2
@@ -195,7 +270,7 @@ export function HisobotClient({ report, isToday, telegram }: {
           <div className="stat-strip">
             <Counter
               value={total}
-              label={t("hisobot.kpi.total")}
+              label={place ? t("hisobot.kpi.inPlace") : t("hisobot.kpi.total")}
               color={C.text}
               active={filter === "all"}
               onClick={() => pickFilter("all")}
@@ -224,7 +299,7 @@ export function HisobotClient({ report, isToday, telegram }: {
                   background: C.lineSoft,
                 }}
               >
-                {STATUSES.map((s) =>
+                {BAR.map((s) =>
                   counts[s] ? (
                     <Tooltip
                       key={s}
@@ -241,7 +316,42 @@ export function HisobotClient({ report, isToday, telegram }: {
               </Box>
             )}
           </div>
+          {/* Мин. и макс. в 1С — на всё предприятие, а не на склад: статус
+              позиции на складе — по её общему остатку. Говорим это прямо,
+              чтобы «мало» на 40/1 не читали как «мало на 40/1». */}
+          {place && (
+            <Text size="xs" c="dimmed" mt="sm" px={{ base: 2, sm: "md" }}>
+              {place.kind === "workshops" ? t("hisobot.col.workshops") : place.name} · {t("hisobot.place.note")}
+            </Text>
+          )}
         </Card>
+      )}
+
+      {report.isStock && (counts.unknown > 0 || filter === "unknown") && (
+        <Group
+          gap="sm"
+          wrap="nowrap"
+          mb="md"
+          px="md"
+          py={8}
+          style={{ border: `1px solid ${C.warnLine}`, background: C.warnBg, borderRadius: 8 }}
+        >
+          <IconAlertTriangle size={17} color={C.stale} style={{ flex: "none" }} />
+          <Text size="sm" c={C.warnText} style={{ flex: 1, minWidth: 0 }}>
+            {t("hisobot.unknownBanner", { n: counts.unknown })}
+          </Text>
+          <Button
+            variant="subtle"
+            color="orange"
+            c={C.warnText}
+            fw={600}
+            size="compact-sm"
+            style={{ flex: "none" }}
+            onClick={() => pickFilter("unknown")}
+          >
+            {filter === "unknown" ? t("hisobot.unknownHide") : t("hisobot.unknownShow")}
+          </Button>
+        </Group>
       )}
 
       <Group justify="space-between" mb="sm" gap="sm" wrap="wrap">
@@ -292,11 +402,22 @@ export function HisobotClient({ report, isToday, telegram }: {
                   <Table.Tr>
                     <Th w={56}>№</Th>
                     <Th>{t("hisobot.col.item")}</Th>
-                    <Th right>{t("hisobot.col.min")}</Th>
-                    <Th right>{t("hisobot.col.max")}</Th>
-                    <Th right w={170}>{t("hisobot.col.rest")}</Th>
-                    <Th right>{t("hisobot.col.workshops")}</Th>
-                    <Th right>{t("hisobot.col.warehouses")}</Th>
+                    {place ? (
+                      <>
+                        <Th right>{placeLabel}</Th>
+                        <Th right w={170}>{t("hisobot.col.restAll")}</Th>
+                        <Th right>{t("hisobot.col.min")}</Th>
+                        <Th right>{t("hisobot.col.max")}</Th>
+                      </>
+                    ) : (
+                      <>
+                        <Th right>{t("hisobot.col.min")}</Th>
+                        <Th right>{t("hisobot.col.max")}</Th>
+                        <Th right w={170}>{t("hisobot.col.rest")}</Th>
+                        <Th right>{t("hisobot.col.workshops")}</Th>
+                        <Th right>{t("hisobot.col.warehouses")}</Th>
+                      </>
+                    )}
                     <Th>{t("hisobot.col.status")}</Th>
                     <Th w={40} />
                   </Table.Tr>
@@ -307,6 +428,29 @@ export function HisobotClient({ report, isToday, telegram }: {
                     const dec = report.dec[i];
                     const s = statuses[i];
                     const isOpen = open.has(i);
+                    const minCell = (
+                      <Table.Td ta="right" c={C.body} style={NUM}>{show(row[roles.min], dec[roles.min])}</Table.Td>
+                    );
+                    const maxCell = (
+                      <Table.Td ta="right" c={C.body} style={NUM}>{show(row[roles.max], dec[roles.max])}</Table.Td>
+                    );
+                    const restCell = (
+                      <Table.Td ta="right">
+                        <Text size="sm" fw={place ? 500 : 600} c={place ? C.body : undefined} style={NUM}>
+                          {restText(i)}
+                        </Text>
+                        {s !== "unknown" && (
+                          <Box mt={6} ml="auto" w={120}>
+                            <Gauge
+                              rest={num(row[roles.rest]) ?? 0}
+                              min={num(row[roles.min])}
+                              max={num(row[roles.max])}
+                              status={s}
+                            />
+                          </Box>
+                        )}
+                      </Table.Td>
+                    );
                     return (
                       <Fragment key={i}>
                         <Table.Tr onClick={() => toggle(i)} style={{ cursor: "pointer" }}>
@@ -317,28 +461,29 @@ export function HisobotClient({ report, isToday, telegram }: {
                               {[show(row[roles.code]), unitOf(i)].filter(Boolean).join(" · ")}
                             </Text>
                           </Table.Td>
-                          <Table.Td ta="right" c={C.body} style={NUM}>{show(row[roles.min], dec[roles.min])}</Table.Td>
-                          <Table.Td ta="right" c={C.body} style={NUM}>{show(row[roles.max], dec[roles.max])}</Table.Td>
-                          <Table.Td ta="right">
-                            <Text size="sm" fw={600} style={NUM}>
-                              {show(row[roles.rest] ?? 0, dec[roles.rest] ?? 0)}
-                            </Text>
-                            <Box mt={6} ml="auto" w={120}>
-                              <Gauge
-                                rest={num(row[roles.rest]) ?? 0}
-                                min={num(row[roles.min])}
-                                max={num(row[roles.max])}
-                                status={s}
-                              />
-                            </Box>
-                          </Table.Td>
-                          <Table.Td ta="right" c={C.body} style={NUM}>
-                            {roles.workshops >= 0 ? show(row[roles.workshops], dec[roles.workshops]) : ""}
-                          </Table.Td>
-                          <Table.Td ta="right" c={C.body} style={NUM}>
-                            {roles.whTotal >= 0 ? show(row[roles.whTotal], dec[roles.whTotal]) : ""}
-                          </Table.Td>
-                          <Table.Td><StatusMark status={s} label={statusLabel(s)} /></Table.Td>
+                          {place ? (
+                            <>
+                              <Table.Td ta="right">
+                                <Text size="sm" fw={700} style={NUM}>{show(row[place.col], dec[place.col])}</Text>
+                              </Table.Td>
+                              {restCell}
+                              {minCell}
+                              {maxCell}
+                            </>
+                          ) : (
+                            <>
+                              {minCell}
+                              {maxCell}
+                              {restCell}
+                              <Table.Td ta="right" c={C.body} style={NUM}>
+                                {roles.workshops >= 0 ? showNum(row[roles.workshops], dec[roles.workshops]) : ""}
+                              </Table.Td>
+                              <Table.Td ta="right" c={C.body} style={NUM}>
+                                {roles.whTotal >= 0 ? showNum(row[roles.whTotal], dec[roles.whTotal]) : ""}
+                              </Table.Td>
+                            </>
+                          )}
+                          <Table.Td><StatusMark status={s} label={statusLabel(s)} hint={t("hisobot.unknownHint")} /></Table.Td>
                           <Table.Td>
                             <IconChevronDown
                               size={16}
@@ -349,24 +494,24 @@ export function HisobotClient({ report, isToday, telegram }: {
                         </Table.Tr>
                         {isOpen && (
                           <Table.Tr style={{ background: C.soft }}>
-                            <Table.Td colSpan={9} style={{ padding: "10px 16px 16px 72px" }}>
-                              <Breakdown report={report} i={i} status={s} t={t} />
+                            <Table.Td colSpan={cols} style={{ padding: "10px 16px 16px 72px" }}>
+                              <Breakdown report={report} i={i} status={s} places={places} place={place} t={t} />
                             </Table.Td>
                           </Table.Tr>
                         )}
                       </Fragment>
                     );
                   })}
-                  {visible.length === 0 && <Empty colSpan={9} text={t("hisobot.notFound")} />}
+                  {visible.length === 0 && <Empty colSpan={cols} text={emptyText} />}
                 </Table.Tbody>
-                {report.total && !narrowing && (
+                {showFoot && (
                   <Table.Tfoot>
                     <Table.Tr style={{ background: C.soft }}>
                       <Table.Td />
-                      <Table.Td fw={700}>{show(report.total.find((v) => v !== null) ?? null)}</Table.Td>
+                      <Table.Td fw={700}>{show(report.total?.find((v) => v !== null) ?? null)}</Table.Td>
                       <Table.Td colSpan={4} />
                       <Table.Td ta="right" fw={700} style={NUM}>
-                        {roles.whTotal >= 0 ? show(report.total[roles.whTotal], report.totalDec?.[roles.whTotal] ?? null) : ""}
+                        {show(footTotal, report.totalDec?.[roles.whTotal] ?? null)}
                       </Table.Td>
                       <Table.Td colSpan={2} />
                     </Table.Tr>
@@ -392,17 +537,22 @@ export function HisobotClient({ report, isToday, telegram }: {
                         {["№ " + show(row[roles.num], 0), show(row[roles.code])].filter(Boolean).join(" · ")}
                       </Text>
                     </Box>
-                    <StatusMark status={s} label={statusLabel(s)} />
+                    <StatusMark status={s} label={statusLabel(s)} hint={t("hisobot.unknownHint")} />
                   </Group>
                   <Group justify="space-between" align="flex-end" mt="sm" wrap="nowrap">
-                    <Box>
-                      <Text size="xs" c="dimmed">{t("hisobot.col.rest")}</Text>
+                    <Box style={{ minWidth: 0 }}>
+                      <Text size="xs" c="dimmed" truncate>{place ? placeLabel : t("hisobot.col.rest")}</Text>
                       <Text fw={700} style={{ ...NUM, fontSize: 18 }}>
-                        {show(row[roles.rest] ?? 0, dec[roles.rest] ?? 0)}{" "}
+                        {place ? show(row[place.col], dec[place.col]) : restText(i)}{" "}
                         <Text component="span" size="sm" fw={500} c="dimmed">{unitOf(i)}</Text>
                       </Text>
                     </Box>
-                    <Box ta="right">
+                    <Box ta="right" style={{ flex: "none" }}>
+                      {place && (
+                        <Text size="xs" c={C.body} style={NUM}>
+                          {t("hisobot.col.restAll")}: <b>{restText(i)}</b>
+                        </Text>
+                      )}
                       <Text size="xs" c={C.body} style={NUM}>
                         {t("hisobot.col.min")}: <b>{show(row[roles.min], dec[roles.min])}</b>
                       </Text>
@@ -411,29 +561,37 @@ export function HisobotClient({ report, isToday, telegram }: {
                       </Text>
                     </Box>
                   </Group>
-                  <Box mt={8}>
-                    <Gauge
-                      rest={num(row[roles.rest]) ?? 0}
-                      min={num(row[roles.min])}
-                      max={num(row[roles.max])}
-                      status={s}
-                    />
-                  </Box>
+                  {s !== "unknown" && (
+                    <Box mt={8}>
+                      <Gauge
+                        rest={num(row[roles.rest]) ?? 0}
+                        min={num(row[roles.min])}
+                        max={num(row[roles.max])}
+                        status={s}
+                      />
+                    </Box>
+                  )}
                   {isOpen && (
                     <Box mt="sm" pt="sm" style={{ borderTop: `1px solid ${C.lineSoft}` }}>
-                      <Breakdown report={report} i={i} status={s} t={t} />
+                      <Breakdown report={report} i={i} status={s} places={places} place={place} t={t} />
                     </Box>
                   )}
                 </Card>
               );
             })}
             {visible.length === 0 && (
-              <Text c="dimmed" ta="center" py="lg">{t("hisobot.notFound")}</Text>
+              <Text c="dimmed" ta="center" py="lg">{emptyText}</Text>
             )}
           </Stack>
         </>
       ) : (
-        <FullTable report={report} rows={visible} narrowing={narrowing} t={t} />
+        <FullTable
+          report={report}
+          rows={visible}
+          narrowing={narrowing || !!place}
+          mark={place?.col ?? -1}
+          emptyText={emptyText}
+        />
       )}
 
       {rest > 0 && (
@@ -510,12 +668,19 @@ function Counter({ value, label, color, active, onClick }: {
   );
 }
 
-function StatusMark({ status, label }: { status: Status; label: string }) {
-  return (
+/** Статус позиции; у «неизвестно» — подсказка, почему. */
+function StatusMark({ status, label, hint }: { status: Status; label: string; hint: string }) {
+  const mark = (
     <Group gap={6} wrap="nowrap" style={{ flex: "none" }}>
       <Box style={{ width: 7, height: 7, borderRadius: 4, background: STATUS_COLOR[status], flex: "none" }} />
       <Text size="sm" fw={500} c={STATUS_COLOR[status]} style={{ whiteSpace: "nowrap" }}>{label}</Text>
     </Group>
+  );
+  if (status !== "unknown") return mark;
+  return (
+    <Tooltip label={hint} withArrow multiline w={280}>
+      {mark}
+    </Tooltip>
   );
 }
 
@@ -584,8 +749,14 @@ function Empty({ colSpan, text }: { colSpan: number; text: string }) {
   );
 }
 
-/** Раскрытая позиция: сколько не хватает и где лежит — по цехам и складам. */
-function Breakdown({ report, i, status, t }: { report: Report; i: number; status: Status; t: T }) {
+/**
+ * Раскрытая позиция: сколько не хватает и где лежит — по цехам и складам.
+ * Выбранное место выделено. Ячейки с ошибкой 1С не показываем: четырнадцать
+ * «ошибка конвертации» подряд ничего не сообщают — пояснение одно, сверху.
+ */
+function Breakdown({ report, i, status, places, place, t }: {
+  report: Report; i: number; status: Status; places: Place[]; place: Place | null; t: T;
+}) {
   const { roles } = report;
   const row = report.rows[i];
   const dec = report.dec[i];
@@ -594,17 +765,21 @@ function Breakdown({ report, i, status, t }: { report: Report; i: number; status
   const min = num(row[roles.min]);
   const max = num(row[roles.max]);
 
-  const places: { label: string; value: string }[] = [];
-  if (roles.workshops >= 0 && row[roles.workshops] !== null) {
-    places.push({ label: t("hisobot.col.workshops"), value: show(row[roles.workshops], dec[roles.workshops]) });
-  }
-  report.columns.forEach((label, c) => {
-    if (!report.group[c] || c === roles.whTotal || row[c] === null) return;
-    places.push({ label, value: show(row[c], dec[c]) });
-  });
+  // цеха — первыми, как в шапке отчёта; дальше склады в порядке 1С
+  const where = [...places]
+    .sort((a, b) => Number(b.kind === "workshops") - Number(a.kind === "workshops"))
+    .filter((p) => holds(row[p.col]))
+    .map((p) => ({
+      key: p.key,
+      label: p.kind === "workshops" ? t("hisobot.col.workshops") : p.name,
+      value: show(row[p.col], dec[p.col]),
+      active: p.key === place?.key,
+    }));
 
   let gap: { text: string; color: string } | null = null;
-  if (status === "low" && min !== null) {
+  if (status === "unknown") {
+    gap = { text: t("hisobot.unknownHint"), color: C.unknown };
+  } else if (status === "low" && min !== null) {
     const d = maxDec(dec[roles.min], dec[roles.rest] ?? 0);
     gap = { text: t("hisobot.shortage", { v: show(round(min - rest), d), unit }), color: C.low };
   } else if (status === "high" && max !== null) {
@@ -622,14 +797,16 @@ function Breakdown({ report, i, status, t }: { report: Report; i: number; status
       <Text size="xs" fw={600} c="dimmed" mb={6}>
         {t("hisobot.where")}
       </Text>
-      {places.length === 0 ? (
+      {where.length === 0 ? (
         <Text size="sm" c={C.body}>{t("hisobot.nowhere")}</Text>
       ) : (
         <Group gap="lg" wrap="wrap" align="flex-start">
-          {places.map((p) => (
-            <Box key={p.label} pl={10} style={{ borderLeft: `2px solid ${C.line}` }}>
-              <Text size="xs" c="dimmed" lh={1.3}>{p.label}</Text>
-              <Text size="sm" fw={600} style={NUM}>
+          {where.map((p) => (
+            <Box key={p.key} pl={10} style={{ borderLeft: `2px solid ${p.active ? C.text : C.line}` }}>
+              <Text size="xs" c={p.active ? C.text : "dimmed"} fw={p.active ? 600 : undefined} lh={1.3}>
+                {p.label}
+              </Text>
+              <Text size="sm" fw={p.active ? 700 : 600} style={NUM}>
                 {p.value}{" "}
                 <Text component="span" size="xs" fw={500} c="dimmed">{unit}</Text>
               </Text>
@@ -641,11 +818,15 @@ function Breakdown({ report, i, status, t }: { report: Report; i: number; status
   );
 }
 
-/** Таблица ровно как в 1С: все колонки, все склады, те же подписи и числа. */
-function FullTable({ report, rows, narrowing, t }: {
-  report: Report; rows: number[]; narrowing: boolean; t: T;
+/**
+ * Таблица ровно как в 1С: все колонки, все склады, те же подписи и числа.
+ * mark — колонка выбранного места, её слегка подсвечиваем.
+ */
+function FullTable({ report, rows, narrowing, mark, emptyText }: {
+  report: Report; rows: number[]; narrowing: boolean; mark: number; emptyText: string;
 }) {
   const colCount = report.columns.length;
+  const tint = (c: number) => (c === mark ? "var(--mantine-color-gray-1)" : undefined);
   return (
     <Frame>
       <Table
@@ -665,13 +846,13 @@ function FullTable({ report, rows, narrowing, t }: {
                 key={c}
                 ta={report.numeric[c] ? "right" : "left"}
                 style={{
-                  background: C.soft,
-                  color: C.body,
+                  background: c === mark ? "var(--mantine-color-gray-2)" : C.soft,
+                  color: c === mark ? C.text : C.body,
                   fontSize: 12,
                   fontWeight: 600,
                   lineHeight: 1.3,
                   verticalAlign: "bottom",
-                  borderBottom: `1px solid ${C.line}`,
+                  borderBottom: `1px solid ${c === mark ? C.text : C.line}`,
                   minWidth: c === report.roles.name ? 280 : undefined,
                 }}
               >
@@ -689,8 +870,9 @@ function FullTable({ report, rows, narrowing, t }: {
                   <Table.Td
                     key={c}
                     ta={report.numeric[c] ? "right" : "left"}
-                    c={c === report.roles.name || c === report.roles.rest ? C.text : C.body}
-                    fw={c === report.roles.name || c === report.roles.rest ? 500 : undefined}
+                    c={isErr(v) ? C.dim : c === report.roles.name || c === report.roles.rest || c === mark ? C.text : C.body}
+                    fw={c === report.roles.name || c === report.roles.rest || c === mark ? 500 : undefined}
+                    bg={tint(c)}
                     style={report.numeric[c] ? NUM : undefined}
                   >
                     {show(v, report.dec[i][c])}
@@ -699,7 +881,7 @@ function FullTable({ report, rows, narrowing, t }: {
               </Table.Tr>
             );
           })}
-          {rows.length === 0 && <Empty colSpan={colCount} text={t("hisobot.notFound")} />}
+          {rows.length === 0 && <Empty colSpan={colCount} text={emptyText} />}
         </Table.Tbody>
         {report.total && !narrowing && (
           <Table.Tfoot>
@@ -709,6 +891,7 @@ function FullTable({ report, rows, narrowing, t }: {
                   key={c}
                   ta={report.numeric[c] ? "right" : "left"}
                   fw={700}
+                  c={isErr(v) ? C.dim : undefined}
                   style={report.numeric[c] ? NUM : undefined}
                 >
                   {show(v, report.totalDec?.[c] ?? null)}

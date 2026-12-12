@@ -132,6 +132,77 @@ a {
   }
 }
 
+/* Выбор места хранения на странице склада: все склады, 40/1, 38… Спокойные
+   кнопки с тонкой рамкой, выбранная — тёмная. На компьютере ряд переносится
+   на вторую строку (складов с цехами больше, чем влезает в ширину), на
+   телефоне — одна строка с прокруткой и затуханием у правого края. */
+.place-tabs {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: var(--mantine-spacing-md);
+}
+.place-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--mantine-color-gray-3);
+  border-radius: 8px;
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-gray-8);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.place-tab:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+.place-tab__count {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mantine-color-gray-5);
+  font-variant-numeric: tabular-nums;
+}
+/* пустой склад (сейчас 42) — виден, но не спорит с остальными */
+.place-tab--empty {
+  color: var(--mantine-color-gray-5);
+}
+.place-tab[aria-pressed="true"] {
+  background: var(--mantine-color-dark-7);
+  border-color: var(--mantine-color-dark-7);
+  color: var(--mantine-color-white);
+}
+.place-tab[aria-pressed="true"] .place-tab__count {
+  color: rgba(255, 255, 255, 0.65);
+}
+@media (hover: hover) and (pointer: fine) {
+  .place-tab:hover:not([aria-pressed="true"]) {
+    border-color: var(--mantine-color-gray-4);
+    background: var(--mantine-color-gray-0);
+  }
+}
+@media (max-width: 48em) {
+  .place-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-right: 28px;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+  .place-tabs::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* Строка вагона на главной: имя, прогресс, статус. На телефоне статус
    встаёт рядом с именем, а полоса прогресса — отдельной строкой во всю
    ширину; раньше строка рассыпалась на три куска. */

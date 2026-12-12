@@ -23,10 +23,10 @@ import { prisma } from "./db";
 import { notifyTelegram } from "./notify";
 import { can, parsePermissions } from "./permissions";
 import { tashkentDayStart } from "./security-alert";
+import { stockState, type StockState } from "./stock";
 import type { Cell, Dec, ParsedReport } from "./hisobot";
 
-/** Состояние позиции. out — частный случай low: остатка нет совсем. */
-export type StockState = "out" | "low" | "ok" | "high";
+export type { StockState };
 
 export interface Item {
   key: string;
@@ -89,18 +89,13 @@ const maxDec = (a: Dec, b: Dec): Dec => (a === null || b === null ? null : Math.
 // строки некоторые клиенты телеграма съедают.
 const INDENT = "   ";
 
-// Та же логика, что и на странице (HisobotClient → statusOf): пустой
-// остаток в 1С — это ноль.
-function stateOf(rest: number, min: number | null, max: number | null): StockState {
-  if (min !== null && min > 0 && rest < min) return rest <= 0 ? "out" : "low";
-  if (max !== null && max > 0 && rest > max) return "high";
-  return "ok";
-}
-
+// Состояние — то же, что на странице (stock.ts → stockState): пустой
+// остаток в 1С — ноль, «ошибка конвертации» — неизвестно.
 export function itemsOf(r: ParsedReport): Item[] {
   if (!r.isStock) return [];
   const R = r.roles;
   return r.rows.map((row, i) => {
+    // у «неизвестно» rest = 0 только для порядка: в текст он не идёт
     const rest = num(row[R.rest]) ?? 0;
     const min = num(row[R.min]);
     const max = num(row[R.max]);
@@ -119,7 +114,7 @@ export function itemsOf(r: ParsedReport): Item[] {
       minDec: r.dec[i]?.[R.min] ?? null,
       max,
       maxDec: r.dec[i]?.[R.max] ?? null,
-      state: stateOf(rest, min, max),
+      state: stockState(row[R.rest], row[R.min], row[R.max]),
     };
   });
 }
@@ -140,6 +135,9 @@ export function diffItems(prev: Item[], next: Item[]): Changes | null {
   for (const it of next) {
     const p = before.get(it.key);
     if (!p || p.state === it.state) continue;
+    // «Неизвестно» с любой стороны — не изменение: из ошибки 1С нельзя
+    // заключить, что позиция закончилась или вернулась в норму.
+    if (p.state === "unknown" || it.state === "unknown") continue;
     const c = { it, prev: p };
     if (it.state === "out") ch.out.push(c);
     // out → low — остаток подвезли, хоть и не до минимума: это не тревога
@@ -285,7 +283,7 @@ export function buildMessage(
   }
 
   if (daily) {
-    const c = { out: 0, low: 0, ok: 0, high: 0 };
+    const c = { unknown: 0, out: 0, low: 0, ok: 0, high: 0 };
     items.forEach((it) => c[it.state]++);
     chunks.push(
       "",
@@ -293,7 +291,8 @@ export function buildMessage(
       `Jami pozitsiya: ${items.length}`,
       `🔴 Minimumdan kam: ${c.low + c.out}${c.out ? ` (shundan qoldig‘i yo‘q: ${c.out})` : ""}`,
       `🟠 Maksimumdan ortiq: ${c.high}`,
-      `🟢 Me’yorida: ${c.ok}`
+      `🟢 Me’yorida: ${c.ok}`,
+      ...(c.unknown ? [`⚠️ 1C hisoblay olmadi: ${c.unknown}`] : [])
     );
   }
 
@@ -322,6 +321,20 @@ export function buildMessage(
       ...none.filter((it) => !fresh.has(it.key)).map((it) => ({ it, prev: null })),
     ];
     chunks.push(...section("⛔ Qoldig‘i yo‘q", rows));
+
+    // Позиции, где 1С вместо остатка написала ошибку: их надо поправить в
+    // 1С (единицы измерения), иначе ни мы, ни 1С не знаем, сколько их.
+    // Пояснение — один раз под заголовком, позиции — по строке.
+    const unknown = items.filter((it) => it.state === "unknown");
+    if (unknown.length) {
+      const lines = unknown.map((it, i) => `${i + 1}. ${it.name}${it.code ? ` · ${it.code}` : ""}`);
+      lines[0] =
+        `\n**⚠️ 1C qoldiqni hisoblay olmadi — ${unknown.length}**\n` +
+        "1C «ошибка конвертации» yozgan: mahsulot 1C’da turli o‘lchov birliklarida kiritilgan. " +
+        "1C’da tuzatish kerak.\n" +
+        lines[0];
+      chunks.push(...lines);
+    }
   }
 
   let parts = pack(chunks, PART_LIMIT - title.length - 20);
