@@ -9,10 +9,16 @@ import { randomUUID } from "crypto";
 import { cookies } from "next/headers";
 import { prisma } from "./db";
 import type { RequestInfo } from "./request-info";
+import { normalizeOs } from "./ua";
 
 const COOKIE_NAME = "device";
 // Дольше браузеры куку всё равно не держат: Chrome режет срок до 400 дней.
 const MAX_AGE_S = 400 * 24 * 60 * 60;
+
+/** id устройства из куки; нет куки — null. Для отметки присутствия. */
+export async function currentDeviceId(): Promise<string | null> {
+  return (await cookies()).get(COOKIE_NAME)?.value || null;
+}
 
 /** id устройства из куки; нет куки — выдаём новый. */
 export async function deviceIdFromCookie(): Promise<string> {
@@ -43,6 +49,7 @@ export const DEVICE_SELECT = {
   attempts: true,
   firstSeenAt: true,
   lastSeenAt: true,
+  usedByAdminId: true,
   user: { select: { firstName: true, lastName: true, login: true } },
 } as const;
 
@@ -55,6 +62,7 @@ interface DeviceWithUser {
   attempts: number;
   firstSeenAt: Date;
   lastSeenAt: Date;
+  usedByAdminId: string | null;
   user: { firstName: string; lastName: string; login: string };
 }
 
@@ -64,12 +72,13 @@ export function deviceRow(d: DeviceWithUser) {
     name: `${d.user.lastName} ${d.user.firstName}`,
     login: d.user.login,
     device: d.device,
-    os: d.os,
+    os: normalizeOs(d.os, d.browser),
     browser: d.browser,
     ipCity: d.ipCity,
     attempts: d.attempts,
     firstSeenAt: d.firstSeenAt,
     lastSeenAt: d.lastSeenAt,
+    usedByAdminId: d.usedByAdminId,
   };
 }
 

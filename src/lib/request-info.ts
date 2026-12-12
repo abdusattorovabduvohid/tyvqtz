@@ -22,7 +22,12 @@ function firstIp(forwarded: string | null): string | null {
 }
 
 export function getRequestInfo(req: Request): RequestInfo {
-  const h = req.headers;
+  return requestInfoFrom(req.headers);
+}
+
+// То же по одним заголовкам: в getCurrentUser объекта Request нет, есть
+// только headers() из next/headers.
+export function requestInfoFrom(h: Headers): RequestInfo {
   const userAgent = h.get("user-agent");
   const parsed = parseUserAgent(userAgent);
 

@@ -24,7 +24,7 @@ export async function GET() {
 
 const schema = z.object({
   id: z.string().min(1),
-  action: z.enum(["approve", "remove"]),
+  action: z.enum(["approve", "remove", "mine", "notMine"]),
 });
 
 // Решение суперадмина по устройству.
@@ -33,6 +33,8 @@ const schema = z.object({
 // remove — строку удаляем. Для неодобренного это «отклонить»: попробуют
 // снова — строка и сообщение в телеграм появятся заново. Для одобренного —
 // «забыть телефон»: следующий вход с него уже потребует одобрения.
+// mine / notMine — «за этим устройством сижу я, суперадмин»: оно больше не
+// делает хозяина учётки «онлайн» и не шлёт сообщений о его заходах.
 export async function POST(req: Request) {
   try {
     const admin = await requireSuperAdmin();
@@ -42,6 +44,11 @@ export async function POST(req: Request) {
       await prisma.userDevice.update({
         where: { id },
         data: { approved: true, approvedAt: new Date(), approvedBy: admin.id },
+      });
+    } else if (action === "mine" || action === "notMine") {
+      await prisma.userDevice.updateMany({
+        where: { id },
+        data: { usedByAdminId: action === "mine" ? admin.id : null },
       });
     } else {
       // deleteMany, а не delete: двойное нажатие на медленном интернете

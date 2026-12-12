@@ -6,6 +6,7 @@ import { prisma } from "./db";
 import { parseHiddenPages, parsePermissions, type SessionRole } from "./permissions";
 import { touch } from "./presence";
 import { reportOffHoursActivity } from "./off-hours";
+import { currentDeviceId } from "./device-guard";
 
 const COOKIE_NAME = "session";
 const secret = new TextEncoder().encode(
@@ -93,8 +94,9 @@ export const getCurrentUser = cache(async function getCurrentUser(): Promise<Ses
   // Сессию отозвали из панели контроля — токен больше не годится.
   if (user.tokenVersion !== tokenVersion) return null;
 
-  // Отметка «был в сети». Внутри стоит троттлинг, лишних записей не будет.
-  await touch(user.id);
+  // Отметка «был в сети» — человеку и его устройству. Внутри стоит
+  // троттлинг, лишних записей не будет.
+  await touch(user, await currentDeviceId());
 
   // Работа вне смены. В рабочее время это две проверки в памяти и ни одного
   // запроса в базу, так что на обычный запрос не влияет.

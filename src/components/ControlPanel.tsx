@@ -8,7 +8,9 @@ import {
   Card,
   Group,
   Loader,
+  Pill,
   ScrollArea,
+  Select,
   SimpleGrid,
   Stack,
   Switch,
@@ -24,6 +26,7 @@ import {
   IconBell,
   IconDatabase,
   IconDeviceMobile,
+  IconEye,
   IconLogout,
   IconUsers,
 } from "@tabler/icons-react";
@@ -32,14 +35,33 @@ import { useI18n } from "@/components/I18nProvider";
 
 type PresenceState = "online" | "idle" | "offline";
 
+// Устройство, с которого человек был активен в последние минуты.
+interface PersonDevice {
+  id: string;
+  device: string | null;
+  os: string | null;
+  browser: string | null;
+  ipCity: string | null;
+  lastSeenAt: string;
+  state: PresenceState;
+  // за устройством сидит суперадмин под чужой учёткой
+  usedByAdminId: string | null;
+  // с него сейчас открыта эта панель
+  here: boolean;
+}
+
 interface Person {
   id: string;
   name: string;
   seh: string | null;
   role: string;
   isSuperAdmin: boolean;
+  // по устройствам самого человека, без устройств админа
   lastSeenAt: string | null;
   state: PresenceState;
+  // активен только с устройства админа — сам не заходил
+  onlyAdmin: boolean;
+  devices: PersonDevice[];
 }
 
 interface LogRow {
@@ -58,6 +80,8 @@ interface LogRow {
   gpsLng: number | null;
   gpsAccuracy: number | null;
   createdAt: string;
+  // вход был с устройства, отмеченного как устройство этого суперадмина
+  byAdminId: string | null;
 }
 
 interface DeviceRow {
@@ -71,6 +95,7 @@ interface DeviceRow {
   attempts: number;
   firstSeenAt: string;
   lastSeenAt: string;
+  usedByAdminId: string | null;
 }
 
 interface ControlData {
@@ -87,6 +112,13 @@ interface ControlData {
   counts: { online: number; todayOk: number; todayFail: number };
   people: Person[];
   offlineCount: number;
+  // «Сообщать о заходе»: за кем следим и кто получает сообщения
+  watch: {
+    gapMin: number;
+    meTelegram: boolean;
+    people: { id: string; name: string; by: string; byName: string | null }[];
+    everyone: { id: string; name: string }[];
+  };
   logs: LogRow[];
   notify: {
     enabled: boolean;
@@ -142,6 +174,8 @@ export function ControlPanel({ meId }: { meId: string }) {
   // Список одобренных устройств: null — ещё не раскрывали, грузим по нажатию.
   const [trusted, setTrusted] = useState<DeviceRow[] | null>(null);
   const [trustedBusy, setTrustedBusy] = useState(false);
+  // строка поиска в выборе «за кем следить»: сбрасываем после выбора
+  const [watchSearch, setWatchSearch] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -234,6 +268,75 @@ export function ControlPanel({ meId }: { meId: string }) {
       showError(e);
     }
   }
+
+  // «Это я» — за устройством сидит сам суперадмин под чужой учёткой.
+  async function markDevice(id: string, mine: boolean) {
+    try {
+      await apiFetch("/api/control/devices", {
+        method: "POST",
+        body: JSON.stringify({ id, action: mine ? "mine" : "notMine" }),
+      });
+      notifications.show({
+        color: "grape",
+        message: mine ? t("control.markedMine") : t("control.unmarkedMine"),
+      });
+      if (trusted) await loadTrusted();
+      await load();
+    } catch (e) {
+      showError(e);
+    }
+  }
+
+  async function setWatch(userId: string, on: boolean) {
+    try {
+      await apiFetch("/api/control/watch", {
+        method: "POST",
+        body: JSON.stringify({ userId, on }),
+      });
+      notifications.show({
+        color: on ? "teal" : "gray",
+        message: on ? t("control.watchAdded") : t("control.watchRemoved"),
+      });
+      await load();
+    } catch (e) {
+      showError(e);
+    }
+  }
+
+  // Подпись устройства админа: своё — «Вы», чужое — имя другого админа.
+  const adminLabel = (adminId: string) =>
+    adminId === meId
+      ? t("control.you")
+      : t("control.admin", {
+          name: data?.watch.everyone.find((u) => u.id === adminId)?.name ?? "?",
+        });
+
+  const adminBadge = (adminId: string | null) =>
+    adminId ? (
+      <Badge size="xs" variant="light" color="grape" style={{ flex: "none" }}>
+        {adminLabel(adminId)}
+      </Badge>
+    ) : null;
+
+  // Кнопка «Это я / Не я» у устройства. У своей же учётки она не нужна.
+  const mineButton = (id: string, usedByAdminId: string | null) => (
+    <Tooltip
+      label={t("control.markMineHint")}
+      multiline
+      w={260}
+      disabled={Boolean(usedByAdminId)}
+    >
+      <Button
+        size="compact-sm"
+        variant="subtle"
+        color={usedByAdminId ? "gray" : "grape"}
+        style={{ flex: "none" }}
+        onClick={() => markDevice(id, !usedByAdminId)}
+      >
+        {usedByAdminId ? t("control.unmarkMine") : t("control.markMine")}
+      </Button>
+    </Tooltip>
+  );
 
   // Забыть одобренный телефон — человек потом не войдёт с него, пока не
   // разрешат снова. Спрашиваем, чтобы не отрезать кого-то случайным тапом.
@@ -569,25 +672,90 @@ export function ControlPanel({ meId }: { meId: string }) {
                       }}
                     >
                       <Box style={{ minWidth: 0 }}>
-                        <Text size="xs" fw={600} truncate>
-                          {d.name} ({d.login})
-                        </Text>
+                        <Group gap={6} wrap="nowrap">
+                          <Text size="xs" fw={600} truncate>
+                            {d.name} ({d.login})
+                          </Text>
+                          {adminBadge(d.usedByAdminId)}
+                        </Group>
                         <Text size="xs" c="dimmed" truncate>
                           {deviceLine(d)} · {timeAgo(d.lastSeenAt, t)}
                         </Text>
                       </Box>
-                      <Button
-                        size="compact-xs"
-                        color="red"
-                        variant="subtle"
-                        onClick={() => confirmForget(d)}
-                      >
-                        {t("control.devicesForget")}
-                      </Button>
+                      <Group gap={4} wrap="nowrap" style={{ flex: "none" }}>
+                        {mineButton(d.id, d.usedByAdminId)}
+                        <Button
+                          size="compact-xs"
+                          color="red"
+                          variant="subtle"
+                          onClick={() => confirmForget(d)}
+                        >
+                          {t("control.devicesForget")}
+                        </Button>
+                      </Group>
                     </Group>
                   ))}
                 </Stack>
               </Box>
+            )}
+          </Box>
+        </Group>
+      </Card>
+
+      {/* ── Сообщать о заходе ── */}
+      <Card withBorder radius="md" padding="sm">
+        <Group gap="sm" wrap="nowrap" align="flex-start">
+          <IconEye size={20} color="var(--mantine-color-steel-6)" />
+          <Box style={{ flex: 1, minWidth: 0 }}>
+            <Text size="sm" fw={600}>
+              {t("control.watch")}
+            </Text>
+            <Text size="xs" c="dimmed" lh={1.4}>
+              {t("control.watchHint", { n: data.watch.gapMin })}
+            </Text>
+            {!data.watch.meTelegram && (
+              <Text size="xs" c="red.7" lh={1.4} mt={4}>
+                {t("control.watchNoTelegram")}
+              </Text>
+            )}
+            <Select
+              mt="xs"
+              searchable
+              value={null}
+              searchValue={watchSearch}
+              onSearchChange={setWatchSearch}
+              placeholder={t("control.watchPick")}
+              nothingFoundMessage="—"
+              data={data.watch.everyone
+                .filter(
+                  (u) => u.id !== meId && !data.watch.people.some((w) => w.id === u.id)
+                )
+                .map((u) => ({ value: u.id, label: u.name }))}
+              onChange={(v) => {
+                setWatchSearch("");
+                if (v) setWatch(v, true);
+              }}
+            />
+            {data.watch.people.length === 0 ? (
+              <Text size="xs" c="dimmed" mt={6}>
+                {t("control.watchNone")}
+              </Text>
+            ) : (
+              <Group gap={6} mt="xs">
+                {data.watch.people.map((w) => (
+                  <Pill
+                    key={w.id}
+                    size="lg"
+                    withRemoveButton
+                    onRemove={() => setWatch(w.id, false)}
+                  >
+                    {w.name}
+                    {w.by !== meId && w.byName
+                      ? ` · ${t("control.watchOther", { name: w.byName })}`
+                      : ""}
+                  </Pill>
+                ))}
+              </Group>
             )}
           </Box>
         </Group>
@@ -611,53 +779,106 @@ export function ControlPanel({ meId }: { meId: string }) {
           ) : (
             <Stack gap={0}>
               {data.people.map((p) => (
-                <Group
+                <Box
                   key={p.id}
-                  justify="space-between"
-                  wrap="nowrap"
                   px="md"
                   py="xs"
                   style={{ borderBottom: "1px solid var(--mantine-color-gray-2)" }}
                 >
-                  <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
-                    <Box
-                      style={{
-                        width: 9,
-                        height: 9,
-                        borderRadius: "50%",
-                        flex: "none",
-                        background: `var(--mantine-color-${STATE_COLOR[p.state]}-6)`,
-                      }}
-                    />
-                    <Box style={{ minWidth: 0 }}>
-                      <Text size="sm" fw={600} truncate>
-                        {p.name}
+                  <Group justify="space-between" wrap="nowrap">
+                    <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
+                      <Box
+                        style={{
+                          width: 9,
+                          height: 9,
+                          borderRadius: "50%",
+                          flex: "none",
+                          background: `var(--mantine-color-${STATE_COLOR[p.state]}-6)`,
+                        }}
+                      />
+                      <Box style={{ minWidth: 0 }}>
+                        <Text size="sm" fw={600} truncate>
+                          {p.name}
+                        </Text>
+                        <Text size="xs" c="dimmed" truncate>
+                          {p.role}
+                          {p.seh ? ` · ${p.seh}-sex` : ""}
+                        </Text>
+                        {p.onlyAdmin && (
+                          <Text size="xs" c="orange.8" lh={1.3}>
+                            {t("control.onlyAdmin")}
+                          </Text>
+                        )}
+                      </Box>
+                    </Group>
+                    <Group gap="xs" wrap="nowrap">
+                      <Text size="xs" c="dimmed" ta="right" style={{ whiteSpace: "nowrap" }}>
+                        {p.state === "online" ? t("control.online") : timeAgo(p.lastSeenAt, t)}
                       </Text>
-                      <Text size="xs" c="dimmed" truncate>
-                        {p.role}
-                        {p.seh ? ` · ${p.seh}-sex` : ""}
-                      </Text>
-                    </Box>
+                      {p.id !== meId && (
+                        <Tooltip label={t("control.kick")}>
+                          <Button
+                            size="compact-sm"
+                            color="red"
+                            variant="light"
+                            onClick={() => confirmKick(p)}
+                            aria-label={t("control.kick")}
+                          >
+                            <IconLogout size={14} />
+                          </Button>
+                        </Tooltip>
+                      )}
+                    </Group>
                   </Group>
-                  <Group gap="xs" wrap="nowrap">
-                    <Text size="xs" c="dimmed" ta="right" style={{ whiteSpace: "nowrap" }}>
-                      {p.state === "online" ? t("control.online") : timeAgo(p.lastSeenAt, t)}
-                    </Text>
-                    {p.id !== meId && (
-                      <Tooltip label={t("control.kick")}>
-                        <Button
-                          size="compact-sm"
-                          color="red"
-                          variant="light"
-                          onClick={() => confirmKick(p)}
-                          aria-label={t("control.kick")}
-                        >
-                          <IconLogout size={14} />
-                        </Button>
-                      </Tooltip>
-                    )}
-                  </Group>
-                </Group>
+
+                  {/* С каких устройств человек сейчас в сети. Под одной учёткой
+                      бывает и сам хозяин, и админ, который её ведёт, — по
+                      устройствам их и различаем. */}
+                  {p.devices.length > 0 && (
+                    <Stack gap={6} mt={6} pl={17}>
+                      {p.devices.map((d) => (
+                        <Group key={d.id} gap={8} wrap="nowrap" align="flex-start">
+                          <Box
+                            mt={5}
+                            style={{
+                              width: 7,
+                              height: 7,
+                              borderRadius: "50%",
+                              flex: "none",
+                              background: `var(--mantine-color-${
+                                d.usedByAdminId ? "gray" : STATE_COLOR[d.state]
+                              }-5)`,
+                            }}
+                          />
+                          <Box style={{ flex: 1, minWidth: 0 }}>
+                            <Text size="xs" c={d.usedByAdminId ? "dimmed" : undefined} lh={1.35}>
+                              {deviceLine(d)}
+                            </Text>
+                            <Group gap={6} wrap="wrap" style={{ rowGap: 2 }}>
+                              <Text size="xs" c="dimmed">
+                                {[
+                                  d.ipCity,
+                                  d.state === "online"
+                                    ? t("control.online")
+                                    : timeAgo(d.lastSeenAt, t),
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </Text>
+                              {d.here && (
+                                <Badge size="xs" variant="light" color="blue">
+                                  {t("control.here")}
+                                </Badge>
+                              )}
+                              {adminBadge(d.usedByAdminId)}
+                            </Group>
+                          </Box>
+                          {p.id !== meId && mineButton(d.id, d.usedByAdminId)}
+                        </Group>
+                      ))}
+                    </Stack>
+                  )}
+                </Box>
               ))}
             </Stack>
           )}
@@ -692,9 +913,12 @@ export function ControlPanel({ meId }: { meId: string }) {
               >
                 <Group justify="space-between" wrap="nowrap" align="flex-start" gap="xs">
                   <Box style={{ minWidth: 0 }}>
-                    <Text size="sm" fw={600} truncate>
-                      {l.name ?? t("control.unknown")}
-                    </Text>
+                    <Group gap={6} wrap="nowrap">
+                      <Text size="sm" fw={600} truncate>
+                        {l.name ?? t("control.unknown")}
+                      </Text>
+                      {adminBadge(l.byAdminId)}
+                    </Group>
                     <Text size="xs" c="dimmed" truncate>
                       {l.loginTried} · {new Date(l.createdAt).toLocaleString()}
                     </Text>
@@ -731,9 +955,12 @@ export function ControlPanel({ meId }: { meId: string }) {
                     }
                   >
                     <Table.Td>
-                      <Text size="sm" fw={600}>
-                        {l.name ?? t("control.unknown")}
-                      </Text>
+                      <Group gap={6} wrap="nowrap">
+                        <Text size="sm" fw={600}>
+                          {l.name ?? t("control.unknown")}
+                        </Text>
+                        {adminBadge(l.byAdminId)}
+                      </Group>
                       <Text size="xs" c="dimmed">
                         {l.loginTried}
                       </Text>

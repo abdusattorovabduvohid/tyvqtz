@@ -66,6 +66,10 @@ model User {
   // Когда последний раз сообщали суперадмину, что человек работает в
   // системе вне смены. Не чаще раза в сутки — см. lib/off-hours.ts.
   offHoursAlertAt DateTime?
+  // Суперадмин, который просил сообщать в телеграм о каждом заходе этого
+  // человека (вход по паролю или возвращение после перерыва) — см.
+  // lib/login-watch.ts. Пусто — никто не следит.
+  watchLoginBy    String?
 
   loginLogs              LoginLog[]
   devices                UserDevice[]
@@ -298,6 +302,10 @@ model LoginLog {
   // почему не пустили: no_user | bad_password | inactive | locked
   reason     String?
 
+  // id устройства из куки (см. UserDevice). По нему в журнале видно, что
+  // вход был с устройства суперадмина, а не самого хозяина учётки.
+  deviceId String?
+
   ip        String?
   userAgent String?
   // разобранный userAgent, чтобы не парсить его заново при каждой отрисовке
@@ -352,6 +360,11 @@ model UserDevice {
   approved   Boolean   @default(false)
   approvedAt DateTime?
   approvedBy String? // id суперадмина, который разрешил
+
+  // За этим устройством на самом деле сидит суперадмин, вошедший под чужой
+  // учёткой (например, ведёт учётку директора со своего компьютера). Такое
+  // устройство не делает хозяина учётки «онлайн» и не шлёт тревог о входе.
+  usedByAdminId String?
 
   // сколько раз пытались войти с неодобренного устройства
   attempts Int @default(1)

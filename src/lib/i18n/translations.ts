@@ -564,6 +564,25 @@ const ru: Dict = {
   "control.devicesForgetTitle": "Забыть устройство?",
   "control.devicesForgetBody":
     "{name} больше не сможет войти с этого устройства без вашего разрешения. Уже открытый сеанс не прервётся — для этого есть «Выкинуть».",
+  "control.here": "Это устройство",
+  "control.you": "Вы",
+  "control.admin": "Админ: {name}",
+  "control.markMine": "Это я",
+  "control.unmarkMine": "Не я",
+  "control.markMineHint":
+    "Отметьте, если под этой учёткой с этого устройства сидите вы сами. Тогда оно не будет считаться заходом хозяина учётки и не пришлёт сообщения.",
+  "control.markedMine": "Отмечено как ваше устройство",
+  "control.unmarkedMine": "Отметка снята",
+  "control.onlyAdmin": "Сам не заходил — только устройство админа",
+  "control.watch": "Сообщать о заходе",
+  "control.watchHint":
+    "Когда человек войдёт или откроет сайт после перерыва больше {n} мин, вам придёт сообщение в телеграм: с какого устройства и откуда. Устройства с отметкой «Это я» не в счёт.",
+  "control.watchPick": "Выберите сотрудника",
+  "control.watchNone": "Пока ни за кем не следим",
+  "control.watchAdded": "Будем сообщать о заходах",
+  "control.watchRemoved": "Больше не сообщаем",
+  "control.watchNoTelegram": "У вас не подключён телеграм — сообщения не дойдут",
+  "control.watchOther": "сообщения получает {name}",
 };
 
 const uz: Dict = {
@@ -1103,6 +1122,25 @@ const uz: Dict = {
   "control.devicesForgetTitle": "Qurilmani unutasizmi?",
   "control.devicesForgetBody":
     "{name} bu qurilmadan endi sizning ruxsatingizsiz kira olmaydi. Hozir ochiq seansi uzilmaydi — buning uchun «Chiqarish» tugmasi bor.",
+  "control.here": "Shu qurilma",
+  "control.you": "Siz",
+  "control.admin": "Admin: {name}",
+  "control.markMine": "Bu men",
+  "control.unmarkMine": "Men emas",
+  "control.markMineHint":
+    "Bu qurilmadan shu akkauntga o‘zingiz kirgan bo‘lsangiz belgilang. Shunda u akkaunt egasining kirishi deb hisoblanmaydi va xabar yubormaydi.",
+  "control.markedMine": "Sizning qurilmangiz deb belgilandi",
+  "control.unmarkedMine": "Belgi olib tashlandi",
+  "control.onlyAdmin": "O‘zi kirmagan — faqat admin qurilmasi",
+  "control.watch": "Kirsa xabar ber",
+  "control.watchHint":
+    "Bu odam kirsa yoki {n} daqiqadan ko‘p tanaffusdan keyin saytni ochsa, Telegram'ga xabar keladi: qaysi qurilmadan va qayerdan. «Bu men» deb belgilangan qurilmalar hisobga olinmaydi.",
+  "control.watchPick": "Xodimni tanlang",
+  "control.watchNone": "Hozircha hech kim kuzatilmayapti",
+  "control.watchAdded": "Kirsa xabar beramiz",
+  "control.watchRemoved": "Endi xabar bermaymiz",
+  "control.watchNoTelegram": "Sizda Telegram ulanmagan — xabarlar kelmaydi",
+  "control.watchOther": "xabarni {name} oladi",
 };
 
 export const DICT: Record<Lang, Dict> = { ru, uz };

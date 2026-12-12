@@ -63,6 +63,34 @@ function browserOf(ua: string): string | null {
   return null;
 }
 
+// С iOS 26 Safari замораживает версию системы в User-Agent на «18_6»:
+// iPhone на iOS 27 представляется как iOS 18.6. Настоящая версия осталась
+// только в «Version/27.1» — это версия Safari, а она у Apple теперь совпадает
+// с версией iOS. У Chrome и других браузеров на iPhone «Version/» нет, и
+// честнее написать «18.6+», чем выдать устаревшую цифру за точную.
+const FROZEN_IOS = "18_6";
+const FIRST_FROZEN_MAJOR = 26;
+
+function iosVersion(ua: string, raw: string): string {
+  const safari = ua.match(/Version\/(\d+)(?:\.(\d+))?/);
+  if (safari && Number(safari[1]) >= FIRST_FROZEN_MAJOR) {
+    const minor = safari[2] && safari[2] !== "0" ? `.${safari[2]}` : "";
+    return `iOS ${safari[1]}${minor}`;
+  }
+  if (raw === FROZEN_IOS && !safari) return "iOS 18.6+";
+  return `iOS ${raw.replace(/_/g, ".")}`;
+}
+
+// То же для строк, разобранных до этой правки: в UserDevice исходного
+// User-Agent нет, есть только «iOS 18.6» и «Safari 27». Из второго и
+// восстанавливаем версию.
+export function normalizeOs(os: string | null, browser: string | null): string | null {
+  if (os !== "iOS 18.6") return os;
+  const m = browser?.match(/^Safari (\d+)$/);
+  if (m && Number(m[1]) >= FIRST_FROZEN_MAJOR) return `iOS ${m[1]}`;
+  return os;
+}
+
 export function parseUserAgent(ua: string | null | undefined): DeviceInfo {
   if (!ua) return { device: null, os: null, browser: null };
 
@@ -73,7 +101,7 @@ export function parseUserAgent(ua: string | null | undefined): DeviceInfo {
   if (ios) {
     return {
       device: ios[1], // модели тут не будет никогда — так решила Apple
-      os: `iOS ${ios[2].replace(/_/g, ".")}`,
+      os: iosVersion(ua, ios[2]),
       browser,
     };
   }
@@ -106,4 +134,34 @@ export function modelFromClientHint(hint: string | null | undefined): string | n
   if (!model || model === "K") return null;
   const vendor = vendorOf(model);
   return vendor ? `${vendor} ${model}` : model;
+}
+
+// Модель iPhone по размеру экрана.
+//
+// В User-Agent модели нет, но у каждого поколения свой экран в CSS-пикселях,
+// и его браузер отдаёт (screen.width/height + devicePixelRatio). Отличить
+// получается не модель, а группу с одинаковым экраном: iPhone 17 и 16 Pro
+// неразличимы. Включённый «Увеличенный» режим дисплея (Display Zoom) даёт
+// экран младшей модели — поэтому это догадка, а не факт.
+const IPHONE_SCREENS: Record<string, string> = {
+  "320x568@2": "iPhone SE (1)",
+  "375x667@2": "iPhone SE / 8",
+  "414x736@3": "iPhone 8 Plus",
+  "375x812@3": "iPhone X / 11 Pro / 12 mini / 13 mini",
+  "414x896@2": "iPhone XR / 11",
+  "414x896@3": "iPhone XS Max / 11 Pro Max",
+  "390x844@3": "iPhone 12 / 13 / 14 / 16e",
+  "428x926@3": "iPhone 12–13 Pro Max / 14 Plus",
+  "393x852@3": "iPhone 14 Pro / 15 / 15 Pro / 16",
+  "430x932@3": "iPhone 14 Pro Max / 15 Plus / 15 Pro Max / 16 Plus",
+  "402x874@3": "iPhone 17 / 17 Pro / 16 Pro",
+  "420x912@3": "iPhone Air",
+  "440x956@3": "iPhone 17 Pro Max / 16 Pro Max",
+};
+
+export function iphoneByScreen(w: number, h: number, dpr: number): string {
+  // Ширина и высота зависят от поворота — приводим к портрету.
+  const short = Math.round(Math.min(w, h));
+  const long = Math.round(Math.max(w, h));
+  return IPHONE_SCREENS[`${short}x${long}@${Math.round(dpr)}`] ?? `iPhone (${short}×${long})`;
 }

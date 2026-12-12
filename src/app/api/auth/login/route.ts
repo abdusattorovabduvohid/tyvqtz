@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db";
 import { verifyPassword, setSessionCookie } from "@/lib/auth";
 import { handleError, ApiError } from "@/lib/api";
 import { getRequestInfo, type RequestInfo } from "@/lib/request-info";
+import { iphoneByScreen } from "@/lib/ua";
+import { reportWatchedEntry } from "@/lib/login-watch";
 import { checkLock, MAX_ATTEMPTS, WINDOW_MIN } from "@/lib/login-guard";
 import { isSiteEnabled } from "@/lib/settings";
 import { alertSuperAdmins, suspicionOf } from "@/lib/security-alert";
@@ -21,6 +23,15 @@ const schema = z.object({
   gpsLat: z.number().min(-90).max(90).optional(),
   gpsLng: z.number().min(-180).max(180).optional(),
   gpsAccuracy: z.number().min(0).max(100_000).optional(),
+  // Экран в CSS-пикселях: по нему угадываем модель iPhone — в User-Agent
+  // Apple её не пишет (см. iphoneByScreen в lib/ua.ts).
+  screen: z
+    .object({
+      w: z.number().min(100).max(10_000),
+      h: z.number().min(100).max(10_000),
+      dpr: z.number().min(0.5).max(10),
+    })
+    .optional(),
 });
 
 type Gps = Pick<z.infer<typeof schema>, "gpsLat" | "gpsLng" | "gpsAccuracy">;
@@ -33,12 +44,14 @@ async function log(
   reason: string | null,
   info: RequestInfo,
   gps: Gps,
-  userId?: string | null
+  userId?: string | null,
+  deviceId?: string | null
 ) {
   try {
     await prisma.loginLog.create({
       data: {
         userId: userId ?? null,
+        deviceId: deviceId ?? null,
         loginTried,
         success,
         reason,
@@ -71,7 +84,10 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const { login, password, ...gps } = schema.parse(body);
+    const { login, password, screen, ...gps } = schema.parse(body);
+    if (screen && info.device === "iPhone") {
+      info.device = iphoneByScreen(screen.w, screen.h, screen.dpr);
+    }
 
     // ── Блокировка после серии неверных паролей ──
     const lock = await checkLock(login);
@@ -127,7 +143,7 @@ export async function POST(req: Request) {
       alwaysAllow: user.role.isSuperAdmin,
     });
     if (!verdict.allowed) {
-      await log(login, false, "new_device", info, gps, user.id);
+      await log(login, false, "new_device", info, gps, user.id, deviceId);
       if (verdict.firstAttempt) {
         await alertSuperAdmins("device", [
           `Xodim: <b>${user.lastName} ${user.firstName}</b> (${login})`,
@@ -156,7 +172,11 @@ export async function POST(req: Request) {
     // ограничиваем — иначе, выключив сайт, он запер бы и себя.
     const siteOff = !user.role.isSuperAdmin && !(await isSiteEnabled());
 
-    await log(login, true, siteOff ? "site_off" : null, info, gps, user.id);
+    await log(login, true, siteOff ? "site_off" : null, info, gps, user.id, deviceId);
+
+    // За этим человеком суперадмин попросил следить — сообщаем о входе.
+    // Устройство самого суперадмина внутри отсеивается.
+    reportWatchedEntry(user, deviceId, "login", info);
 
     const kind = suspicionOf(info);
     if (kind) {

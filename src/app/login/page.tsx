@@ -56,6 +56,19 @@ async function currentPosition(): Promise<{
   });
 }
 
+// Размер экрана для журнала: по нему сервер угадывает модель iPhone —
+// в User-Agent Apple её не пишет.
+function screenSize(): { screen?: { w: number; h: number; dpr: number } } {
+  if (typeof window === "undefined" || !window.screen) return {};
+  return {
+    screen: {
+      w: window.screen.width,
+      h: window.screen.height,
+      dpr: window.devicePixelRatio || 1,
+    },
+  };
+}
+
 function LoginContent() {
   const router = useRouter();
   const params = useSearchParams();
@@ -75,7 +88,11 @@ function LoginContent() {
     try {
       const res = await apiFetch<{ siteOff?: boolean }>("/api/auth/login", {
         method: "POST",
-        body: JSON.stringify({ ...values, ...(await currentPosition()) }),
+        body: JSON.stringify({
+          ...values,
+          ...screenSize(),
+          ...(await currentPosition()),
+        }),
       });
 
       // Систему выключил суперадмин. Пароль был верный, сессия выдана, но
