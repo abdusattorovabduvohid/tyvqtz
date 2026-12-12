@@ -4,6 +4,7 @@ import { can } from "@/lib/permissions";
 import { loadLatestReport } from "@/lib/hisobot";
 import { prisma } from "@/lib/db";
 import { telegramEnabled } from "@/lib/notify";
+import { stockRecipients } from "@/lib/hisobot-alert";
 import { tashkentDayStart } from "@/lib/security-alert";
 import { HisobotClient } from "./HisobotClient";
 
@@ -16,12 +17,19 @@ export default async function HisobotPage() {
   if (!user) redirect("/login");
   if (!can(user.role, "hisobot", "view")) redirect("/dashboard");
 
-  const [report, me] = await Promise.all([
+  const tg = telegramEnabled();
+  // Отправить сводку вручную может только суперадмин — ему же покажем,
+  // скольким людям она уйдёт.
+  const canSend = tg && user.role.isSuperAdmin;
+  const [report, me, recipients] = await Promise.all([
     loadLatestReport(),
     prisma.user.findUnique({ where: { id: user.id }, select: { telegramChatId: true } }),
+    canSend ? stockRecipients() : null,
   ]);
-  // Кнопка «получать в телеграм» — только если бот вообще настроен.
-  const telegram = telegramEnabled() ? { linked: Boolean(me?.telegramChatId) } : null;
+  // Кнопки телеграма — только если бот вообще настроен.
+  const telegram = tg
+    ? { linked: Boolean(me?.telegramChatId), sendTo: recipients ? recipients.length : null }
+    : null;
 
   // Свежесть — по тому, когда 1С сохранила файл, а не когда он дошёл до
   // сайта: вчерашний отчёт, присланный сегодня, свежим не стал. «Сегодня»

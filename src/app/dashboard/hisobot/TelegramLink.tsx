@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Button, Code, CopyButton, Group, Popover, Stack, Text, Tooltip } from "@mantine/core";
-import { IconBrandTelegram, IconCheck } from "@tabler/icons-react";
+import { IconBrandTelegram, IconCheck, IconSend } from "@tabler/icons-react";
+import { notifications } from "@mantine/notifications";
 import { useRouter } from "next/navigation";
 import { apiFetch, showError } from "@/lib/client";
 import { useI18n } from "@/components/I18nProvider";
@@ -83,6 +84,66 @@ export function TelegramLink({ linked }: { linked: boolean }) {
                 </Button>
               )}
             </CopyButton>
+          </Group>
+        </Stack>
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
+
+// Сводка по последнему отчёту в телеграм — вручную, когда захочет
+// суперадмин (сама она уходит, когда приходит отчёт из 1С). С
+// подтверждением: сообщение получают все, включая директора.
+export function TelegramSend({ recipients }: { recipients: number }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function send() {
+    setBusy(true);
+    try {
+      const r = await apiFetch<{ recipients: number }>("/api/hisobot/telegram", { method: "POST" });
+      notifications.show({ color: "teal", message: t("hisobot.tg.sent", { n: r.recipients }) });
+      setOpen(false);
+    } catch (e) {
+      showError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Popover
+      opened={open}
+      onChange={(o) => !busy && setOpen(o)}
+      position="bottom-end"
+      withArrow
+      shadow="md"
+      width={280}
+    >
+      <Popover.Target>
+        <Button variant="default" leftSection={<IconSend size={16} />} onClick={() => setOpen((o) => !o)}>
+          {t("hisobot.tg.send")}
+        </Button>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <Stack gap="sm">
+          <Text size="sm">
+            {recipients > 0 ? t("hisobot.tg.sendConfirm", { n: recipients }) : t("hisobot.tg.sendNobody")}
+          </Text>
+          <Group gap="xs" justify="flex-end">
+            <Button size="xs" variant="default" disabled={busy} onClick={() => setOpen(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              size="xs"
+              leftSection={<IconBrandTelegram size={14} />}
+              loading={busy}
+              disabled={recipients === 0}
+              onClick={send}
+            >
+              {t("hisobot.tg.sendGo")}
+            </Button>
           </Group>
         </Stack>
       </Popover.Dropdown>

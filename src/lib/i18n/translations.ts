@@ -120,6 +120,11 @@ const ru: Dict = {
     "Когда приходит новый отчёт, бот пишет, что закончилось, ушло ниже минимума или выше максимума. Отключить — команда /stop в боте.",
   "hisobot.tg.howto":
     "В Telegram откроется бот — нажмите «Start». Потом вернитесь сюда.",
+  "hisobot.tg.send": "Отправить в Telegram",
+  "hisobot.tg.sendConfirm": "Сводка по последнему отчёту уйдёт в Telegram: {n} чел.",
+  "hisobot.tg.sendNobody": "Telegram пока никто не подключил — отправлять некому.",
+  "hisobot.tg.sendGo": "Отправить",
+  "hisobot.tg.sent": "Отправлено в Telegram: {n} чел.",
 
   // действия прав
   "action.view": "Просмотр",
@@ -669,6 +674,11 @@ const uz: Dict = {
     "Yangi hisobot kelganda bot nima tugagani, minimumdan kam yoki maksimumdan oshganini yozadi. O‘chirish — botga /stop yozing.",
   "hisobot.tg.howto":
     "Telegramda bot ochiladi — «Start» ni bosing. Keyin shu sahifaga qayting.",
+  "hisobot.tg.send": "Telegramga yuborish",
+  "hisobot.tg.sendConfirm": "Oxirgi hisobot bo‘yicha xabar Telegramga yuboriladi: {n} kishiga.",
+  "hisobot.tg.sendNobody": "Telegramni hali hech kim ulamagan — yuboradigan odam yo‘q.",
+  "hisobot.tg.sendGo": "Yuborish",
+  "hisobot.tg.sent": "Telegramga yuborildi: {n} kishiga.",
 
   "action.view": "Ko‘rish",
   "action.create": "Yaratish",

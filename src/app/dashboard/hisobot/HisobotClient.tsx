@@ -22,7 +22,7 @@ import {
 import { Page } from "@/components/Page";
 import { useI18n } from "@/components/I18nProvider";
 import type { Cell, Dec, Report } from "@/lib/hisobot";
-import { TelegramLink } from "./TelegramLink";
+import { TelegramLink, TelegramSend } from "./TelegramLink";
 
 // Тысячи строк на слабом телефоне рисуются секундами. Показываем первые
 // LIMIT, остальное — через поиск.
@@ -107,8 +107,12 @@ type T = (key: string, params?: Record<string, string | number>) => string;
 export function HisobotClient({ report, isToday, telegram }: {
   report: Report | null;
   isToday: boolean;
-  /** null — бот на сервере не настроен, кнопку не показываем. */
-  telegram: { linked: boolean } | null;
+  /**
+   * null — бот на сервере не настроен, кнопки не показываем.
+   * sendTo — скольким уйдёт сводка по кнопке «отправить»; null — кнопки нет
+   * (она только у суперадмина).
+   */
+  telegram: { linked: boolean; sendTo: number | null } | null;
 }) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
@@ -263,6 +267,9 @@ export function HisobotClient({ report, isToday, telegram }: {
                 { value: "full", label: t("hisobot.view.full") },
               ]}
             />
+          )}
+          {report.isStock && telegram && telegram.sendTo !== null && (
+            <TelegramSend recipients={telegram.sendTo} />
           )}
           {report.isStock && telegram && <TelegramLink linked={telegram.linked} />}
         </Group>

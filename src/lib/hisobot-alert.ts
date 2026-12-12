@@ -5,7 +5,9 @@
 //   · первый отчёт за день — сводка цифр, изменения и полный список того,
 //     чего на складе нет совсем;
 //   · повторный за день (1С пересохранила файл) — только изменения, а если
-//     их нет — молчим, чтобы не слать одно и то же по пять раз.
+//     их нет — молчим, чтобы не слать одно и то же по пять раз;
+//   · по кнопке на странице склада (суперадмин) — полная сводка по
+//     последнему отчёту, когда угодно.
 //
 // Списки не обрезаем: директору нужна вся картина, а не «и ещё 83». Если
 // текст не влезает в одно сообщение телеграма, режем его на несколько по
@@ -332,7 +334,8 @@ export function buildMessage(
 
 // ─── Отправка ───
 
-async function recipients(): Promise<string[]> {
+/** Кому уходит сводка: id сотрудников. */
+export async function stockRecipients(): Promise<string[]> {
   const users = await prisma.user.findMany({
     where: { isActive: true, telegramChatId: { not: null } },
     select: { id: true, role: { select: { isSuperAdmin: true, permissions: true } } },
@@ -366,41 +369,69 @@ export async function sendParts(
   }
 }
 
+type SavedReport = { id: string; uploadedAt: Date; fileModifiedAt: Date | null };
+
+/**
+ * Сообщение по отчёту: сравниваем с предыдущим отчётом. full — полная
+ * сводка, как утренняя, даже если это не первый отчёт за день.
+ */
+async function composeMessage(saved: SavedReport, r: ParsedReport, full: boolean) {
+  const prevRow = await prisma.stockReport.findFirst({
+    where: { uploadedAt: { lte: saved.uploadedAt }, NOT: { id: saved.id } },
+    orderBy: { uploadedAt: "desc" },
+    select: { uploadedAt: true, fileModifiedAt: true, data: true },
+  });
+  const prev = prevRow ? (prevRow.data as unknown as ParsedReport) : null;
+  const prevItems = prev?.isStock ? itemsOf(prev) : null;
+
+  const items = itemsOf(r);
+  const changes = prevItems ? diffItems(prevItems, items) : null;
+  const daily = full || !prevRow || prevRow.uploadedAt < tashkentDayStart(saved.uploadedAt);
+
+  return buildMessage(r, items, changes, daily, {
+    at: saved.fileModifiedAt ?? saved.uploadedAt,
+    prev: prevRow
+      ? { at: prevRow.fileModifiedAt ?? prevRow.uploadedAt, count: prevItems?.length ?? 0 }
+      : null,
+  });
+}
+
 /**
  * Сообщить о свежем отчёте. Вызывается после сохранения, в фоне.
  * Никогда не бросает: отчёт уже сохранён, телеграм — дополнение.
  */
-export async function alertStockReport(
-  saved: { id: string; uploadedAt: Date; fileModifiedAt: Date | null },
-  r: ParsedReport
-) {
+export async function alertStockReport(saved: SavedReport, r: ParsedReport) {
   try {
     if (!r.isStock) return;
-    const ids = await recipients();
+    const ids = await stockRecipients();
     if (ids.length === 0) return;
 
-    const prevRow = await prisma.stockReport.findFirst({
-      where: { uploadedAt: { lte: saved.uploadedAt }, NOT: { id: saved.id } },
-      orderBy: { uploadedAt: "desc" },
-      select: { uploadedAt: true, fileModifiedAt: true, data: true },
-    });
-    const prev = prevRow ? (prevRow.data as unknown as ParsedReport) : null;
-    const prevItems = prev?.isStock ? itemsOf(prev) : null;
-
-    const items = itemsOf(r);
-    const changes = prevItems ? diffItems(prevItems, items) : null;
-    const daily = !prevRow || prevRow.uploadedAt < tashkentDayStart(saved.uploadedAt);
-
-    const msg = buildMessage(r, items, changes, daily, {
-      at: saved.fileModifiedAt ?? saved.uploadedAt,
-      prev: prevRow
-        ? { at: prevRow.fileModifiedAt ?? prevRow.uploadedAt, count: prevItems?.length ?? 0 }
-        : null,
-    });
-    if (!msg) return;
-
-    await sendParts(ids, msg);
+    const msg = await composeMessage(saved, r, false);
+    if (msg) await sendParts(ids, msg);
   } catch (err) {
     console.error("hisobot alert", err);
   }
+}
+
+/**
+ * Сводка по последнему отчёту — по кнопке на странице склада, в любое
+ * время (днём директору нужна картина, а новый отчёт 1С шлёт раз в утро).
+ * Всегда полная, как утренняя. null — отчёта склада нет. Ошибки не глотает:
+ * их надо показать тому, кто нажал.
+ */
+export async function sendLatestStockSummary(): Promise<{ recipients: number; parts: number } | null> {
+  const row = await prisma.stockReport.findFirst({
+    orderBy: { uploadedAt: "desc" },
+    select: { id: true, uploadedAt: true, fileModifiedAt: true, data: true },
+  });
+  const r = row ? (row.data as unknown as ParsedReport) : null;
+  if (!row || !r?.isStock) return null;
+
+  const ids = await stockRecipients();
+  if (ids.length === 0) return { recipients: 0, parts: 0 };
+
+  const msg = await composeMessage(row, r, true);
+  if (!msg) return null;
+  await sendParts(ids, msg);
+  return { recipients: ids.length, parts: msg.parts.length };
 }
