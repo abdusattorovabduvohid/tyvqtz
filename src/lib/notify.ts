@@ -377,8 +377,15 @@ export async function telegramWebhookHealth(): Promise<WebhookHealth | null> {
   return data;
 }
 
+// В тексте можно выделить заголовок: **так** → жирный. Заменяем уже после
+// экранирования, поэтому HTML из текста (название вагона, позиция из 1С)
+// в разметку не превратится. Только в пределах одной строки.
+function bold(s: string): string {
+  return s.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+}
+
 function telegramText(payload: NotifyPayload): string {
-  return `<b>${esc(payload.title)}</b>\n${esc(payload.body)}`;
+  return `<b>${esc(payload.title)}</b>\n${bold(esc(payload.body))}`;
 }
 
 async function sendTelegram(userIds: string[], payload: NotifyPayload) {

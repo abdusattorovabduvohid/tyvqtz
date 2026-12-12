@@ -2,15 +2,20 @@
 // что перевалило за максимум.
 //
 // Шлём, когда с завода пришёл новый отчёт, и сравниваем его с предыдущим:
-//   · первый отчёт за день — сводка (сколько ниже минимума, выше максимума,
-//     что закончилось) плюс изменения со вчера;
+//   · первый отчёт за день — сводка цифр, изменения и полный список того,
+//     чего на складе нет совсем;
 //   · повторный за день (1С пересохранила файл) — только изменения, а если
 //     их нет — молчим, чтобы не слать одно и то же по пять раз.
+//
+// Списки не обрезаем: директору нужна вся картина, а не «и ещё 83». Если
+// текст не влезает в одно сообщение телеграма, режем его на несколько по
+// границе позиции.
 //
 // Получатели — те, кто и так видит страницу склада (роль с «hisobot → view»,
 // суперадмин) и подключил телеграм. Остальным складские цифры не уходят.
 //
 // Тексты на узбекском, как и остальные уведомления (см. notify.ts).
+// **жирный** — разметка notify.ts → telegramText.
 
 import { prisma } from "./db";
 import { notifyTelegram } from "./notify";
@@ -23,6 +28,7 @@ export type StockState = "out" | "low" | "ok" | "high";
 
 export interface Item {
   key: string;
+  code: string;
   name: string;
   unit: string;
   rest: number;
@@ -34,25 +40,52 @@ export interface Item {
   state: StockState;
 }
 
-export interface Changes {
-  /** Закончились: было что-то, стало 0. */
-  out: Item[];
-  /** Ушли ниже минимума (из нормы или из «много»). */
-  low: Item[];
-  /** Перевалили за максимум. */
-  high: Item[];
-  /** Вернулись в норму из «мало» или «нет». */
-  back: Item[];
+/** Позиция нового отчёта и она же в предыдущем. */
+export interface Change {
+  it: Item;
+  prev: Item;
 }
 
-// Столько позиций на раздел, дальше — «и ещё N». Телеграм режет сообщения
-// длиннее 4096 символов, а длинный список на телефоне всё равно не читают:
-// для этого есть кнопка на страницу.
-const LIST_LIMIT = 10;
-const TEXT_LIMIT = 3800;
+export interface Changes {
+  /** Закончились: было что-то, стало 0. */
+  out: Change[];
+  /** Ушли ниже минимума (из нормы или из «много»). */
+  low: Change[];
+  /** Перевалили за максимум. */
+  high: Change[];
+  /** Вернулись в норму из «мало» или «нет» — потому что остаток вырос. */
+  back: Change[];
+}
+
+/** Что известно об отчётах помимо самих строк. */
+export interface MessageMeta {
+  /** Когда 1С сохранила этот отчёт. */
+  at: Date | null;
+  /** Предыдущий отчёт; null — его нет. */
+  prev: { at: Date; count: number } | null;
+}
+
+// Телеграм не принимает сообщения длиннее 4096 символов (считается видимый
+// текст). Берём с запасом: экранирование и заголовок тоже занимают место.
+const PART_LIMIT = 3800;
+// Больше частей не шлём: если изменений на десять сообщений, значит в 1С
+// поменяли сам отчёт, и читать это надо на сайте.
+const MAX_PARTS = 10;
+// Пауза между частями: телеграм не любит пачку сообщений в один чат.
+const PART_PAUSE_MS = 1100;
+// Сравнивать имеет смысл, только если хотя бы половина позиций нового
+// отчёта была и в старом. Иначе в 1С поменяли состав отчёта (так было
+// 11.12: 145 позиций → 377), и «изменения» оказались бы просто новыми
+// строками.
+const MIN_OVERLAP = 0.5;
 
 const num = (v: Cell) => (typeof v === "number" ? v : null);
 const str = (v: Cell) => (v === null ? "" : String(v));
+const round = (n: number) => Math.round(n * 1e9) / 1e9;
+const maxDec = (a: Dec, b: Dec): Dec => (a === null || b === null ? null : Math.max(a, b));
+// Отступ второй строки позиции. Неразрывные пробелы: обычные в начале
+// строки некоторые клиенты телеграма съедают.
+const INDENT = "   ";
 
 // Та же логика, что и на странице (HisobotClient → statusOf): пустой
 // остаток в 1С — это ноль.
@@ -75,6 +108,7 @@ export function itemsOf(r: ParsedReport): Item[] {
       // Код у 1С уникален, но на всякий случай добавляем название: две
       // позиции с пустым кодом не должны слипнуться в одну.
       key: `${code}|${name}`,
+      code,
       name,
       unit: R.unit >= 0 ? str(row[R.unit]) : "",
       rest,
@@ -88,18 +122,32 @@ export function itemsOf(r: ParsedReport): Item[] {
   });
 }
 
-/** Что изменилось между двумя отчётами. Новая позиция считается бывшей в норме. */
-export function diffItems(prev: Item[], next: Item[]): Changes {
-  const before = new Map(prev.map((it) => [it.key, it.state]));
+/**
+ * Что изменилось между двумя отчётами. null — сравнивать нельзя: отчёты
+ * про разное (см. MIN_OVERLAP).
+ *
+ * Позиции, которой не было в старом отчёте, изменением не считаем: она не
+ * «закончилась», её просто раньше не показывали.
+ */
+export function diffItems(prev: Item[], next: Item[]): Changes | null {
+  const before = new Map(prev.map((it) => [it.key, it]));
+  const common = next.filter((it) => before.has(it.key)).length;
+  if (next.length === 0 || common < next.length * MIN_OVERLAP) return null;
+
   const ch: Changes = { out: [], low: [], high: [], back: [] };
   for (const it of next) {
-    const was = before.get(it.key) ?? "ok";
-    if (was === it.state) continue;
-    if (it.state === "out") ch.out.push(it);
+    const p = before.get(it.key);
+    if (!p || p.state === it.state) continue;
+    const c = { it, prev: p };
+    if (it.state === "out") ch.out.push(c);
     // out → low — остаток подвезли, хоть и не до минимума: это не тревога
-    else if (it.state === "low" && was !== "out") ch.low.push(it);
-    else if (it.state === "high") ch.high.push(it);
-    else if (it.state === "ok" && (was === "low" || was === "out")) ch.back.push(it);
+    else if (it.state === "low" && p.state !== "out") ch.low.push(c);
+    else if (it.state === "high") ch.high.push(c);
+    // «Вернулась в норму» — только если остаток правда вырос. Если в 1С
+    // просто опустили минимум, на складе ничего не прибавилось.
+    else if (it.state === "ok" && (p.state === "low" || p.state === "out") && it.rest > p.rest) {
+      ch.back.push(c);
+    }
   }
   return ch;
 }
@@ -125,26 +173,57 @@ function fmt(v: number, dec: Dec): string {
   return f.format(v).replace(/ /g, " ");
 }
 
-function withUnit(v: number, dec: Dec, unit: string): string {
-  return unit ? `${fmt(v, dec)} ${unit}` : fmt(v, dec);
-}
+// Время — по Ташкенту, сервер живёт по UTC. «12.12.2026, 08:00».
+const whenFmt = new Intl.DateTimeFormat("ru-RU", {
+  timeZone: "Asia/Tashkent",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const dateFmt = new Intl.DateTimeFormat("ru-RU", {
+  timeZone: "Asia/Tashkent",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
 
-function line(it: Item): string {
-  const rest = withUnit(it.rest, it.restDec, it.unit);
+/**
+ * Позиция в две строки:
+ *   1. Сифон для раковины · 846264
+ *      Qoldiq: 0 шт. (oldin 11) · Min: 50 · Yetishmaydi: 50 шт.
+ */
+function itemLines(n: number, it: Item, prev: Item | null, mark = ""): string {
+  const u = it.unit ? ` ${it.unit}` : "";
+  const head = `${n}. ${it.name}${it.code ? ` · ${it.code}` : ""}${mark ? ` — ${mark}` : ""}`;
+  const was = prev && prev.rest !== it.rest ? ` (oldin ${fmt(prev.rest, prev.restDec)})` : "";
+  const facts = [`Qoldiq: ${fmt(it.rest, it.restDec)}${u}${was}`];
   if ((it.state === "out" || it.state === "low") && it.min !== null) {
-    return `• ${it.name} — ${rest} (min ${fmt(it.min, it.minDec)})`;
+    facts.push(
+      `Min: ${fmt(it.min, it.minDec)}`,
+      `Yetishmaydi: ${fmt(round(it.min - it.rest), maxDec(it.minDec, it.restDec))}${u}`
+    );
+  } else if (it.state === "high" && it.max !== null) {
+    facts.push(
+      `Max: ${fmt(it.max, it.maxDec)}`,
+      `Ortiqcha: ${fmt(round(it.rest - it.max), maxDec(it.maxDec, it.restDec))}${u}`
+    );
+  } else if (it.min !== null && it.min > 0) {
+    facts.push(`Min: ${fmt(it.min, it.minDec)}`);
   }
-  if (it.state === "high" && it.max !== null) {
-    return `• ${it.name} — ${rest} (max ${fmt(it.max, it.maxDec)})`;
-  }
-  return `• ${it.name} — ${rest}`;
+  return `${head}\n${INDENT}${facts.join(" · ")}`;
 }
 
-function section(head: string, items: Item[]): string[] {
-  if (items.length === 0) return [];
-  const out = [`${head} (${items.length}):`, ...items.slice(0, LIST_LIMIT).map(line)];
-  if (items.length > LIST_LIMIT) out.push(`  … yana ${items.length - LIST_LIMIT} ta`);
-  return ["", ...out];
+/**
+ * Раздел: пустая строка, заголовок и позиции. Заголовок склеен с первой
+ * позицией, чтобы при разрезке на сообщения он не остался висеть в конце.
+ */
+function section(head: string, rows: { it: Item; prev: Item | null; mark?: string }[]): string[] {
+  if (rows.length === 0) return [];
+  const out = rows.map((r, i) => itemLines(i + 1, r.it, r.prev, r.mark));
+  out[0] = `\n**${head} — ${rows.length}**\n${out[0]}`;
+  return out;
 }
 
 /** «Дата отчёта: 07.12.2026» из шапки 1С. */
@@ -156,49 +235,99 @@ function reportDate(r: ParsedReport): string | null {
   return null;
 }
 
+// Куски текста → сообщения не длиннее PART_LIMIT. Кусок (позиция) не рвём.
+function pack(chunks: string[], limit: number): string[] {
+  const parts: string[] = [];
+  let cur = "";
+  for (const c of chunks) {
+    const next = cur ? `${cur}\n${c}` : c;
+    if (next.length > limit && cur) {
+      parts.push(cur);
+      cur = c.replace(/^\n+/, "");
+    } else {
+      cur = next;
+    }
+  }
+  if (cur) parts.push(cur);
+  return parts;
+}
+
 export function buildMessage(
   r: ParsedReport,
   items: Item[],
   changes: Changes | null,
-  daily: boolean
-): { title: string; body: string } | null {
-  const date = reportDate(r);
-  const title = `📦 Ombor zaxiralari${date ? ` · ${date}` : ""}`;
+  daily: boolean,
+  meta: MessageMeta
+): { title: string; parts: string[] } | null {
+  // Сравнить не с чем (первый отчёт или в 1С поменяли состав) — шлём как
+  // утреннюю сводку, даже если днём: иначе человек не узнает ничего.
+  if (!changes) daily = true;
+  if (!daily && !(changes && hasChanges(changes))) return null;
 
-  const lines: string[] = [];
+  const date = reportDate(r) ?? (meta.at ? dateFmt.format(meta.at) : null);
+  const title = daily
+    ? `📦 Ombor zaxiralari${date ? ` — ${date}` : ""}`
+    : "📦 Ombor zaxiralari — hisobot yangilandi";
+
+  const chunks: string[] = [];
+  if (meta.at) chunks.push(`1C hisoboti: ${whenFmt.format(meta.at)}`);
+  if (!meta.prev) {
+    chunks.push("Oldingi hisobot yo‘q — solishtirilmadi.");
+  } else if (!changes) {
+    chunks.push(
+      `Solishtirilmadi: ${whenFmt.format(meta.prev.at)} dagi hisobotda boshqa pozitsiyalar ` +
+        `(${meta.prev.count} ta, hozir ${items.length} ta).`
+    );
+  } else {
+    chunks.push(`Solishtirildi: ${whenFmt.format(meta.prev.at)} dagi hisobot bilan`);
+  }
+
   if (daily) {
     const c = { out: 0, low: 0, ok: 0, high: 0 };
     items.forEach((it) => c[it.state]++);
-    lines.push(
-      `Jami: ${items.length}`,
-      `🔴 Minimumdan kam: ${c.low + c.out}${c.out ? ` (${c.out} tasi tugagan)` : ""}`,
+    chunks.push(
+      "",
+      "**Umumiy holat**",
+      `Jami pozitsiya: ${items.length}`,
+      `🔴 Minimumdan kam: ${c.low + c.out}${c.out ? ` (shundan qoldig‘i yo‘q: ${c.out})` : ""}`,
       `🟠 Maksimumdan ortiq: ${c.high}`,
       `🟢 Me’yorida: ${c.ok}`
     );
   }
 
-  if (changes && hasChanges(changes)) {
-    if (daily) lines.push("", "Oldingi hisobotdan beri:");
-    lines.push(
-      ...section("⛔ Tugadi", changes.out),
-      ...section("🔴 Minimumdan kam bo‘ldi", changes.low),
-      ...section("🟠 Maksimumdan oshdi", changes.high),
-      ...section("🟢 Me’yoriga qaytdi", changes.back)
-    );
-  } else if (daily) {
-    // Первый отчёт вообще (сравнивать не с чем) или со вчера ничего не
-    // сдвинулось — тогда хотя бы перечислим то, чего нет совсем.
-    if (changes) lines.push("", "Oldingi hisobotdan beri o‘zgarish yo‘q.");
-    lines.push(...section("⛔ Tugagan", items.filter((it) => it.state === "out")));
-  } else {
-    return null;
+  const ch = changes ?? { out: [], low: [], high: [], back: [] };
+  const pairs = (list: Change[]) => list.map((c) => ({ it: c.it, prev: c.prev }));
+
+  // Днём «закончилось» — отдельным разделом. Утром оно входит в полный
+  // список того, чего нет, с пометкой — чтобы одна позиция не шла дважды.
+  if (!daily) chunks.push(...section("⛔ Qoldig‘i tugadi", pairs(ch.out)));
+  chunks.push(
+    ...section("🔴 Minimumdan kam bo‘ldi", pairs(ch.low)),
+    ...section("🟠 Maksimumdan oshdi", pairs(ch.high)),
+    ...section("🟢 Me’yoriga qaytdi", pairs(ch.back))
+  );
+
+  if (daily) {
+    if (changes && !hasChanges(changes)) {
+      chunks.push("", "Oldingi hisobotga nisbatan o‘zgarish yo‘q.");
+    }
+    // Сначала то, что закончилось с прошлого отчёта, потом остальное —
+    // в порядке 1С.
+    const fresh = new Map(ch.out.map((c) => [c.it.key, c.prev]));
+    const none = items.filter((it) => it.state === "out");
+    const rows = [
+      ...none.filter((it) => fresh.has(it.key)).map((it) => ({ it, prev: fresh.get(it.key) ?? null, mark: "yangi tugagan" })),
+      ...none.filter((it) => !fresh.has(it.key)).map((it) => ({ it, prev: null })),
+    ];
+    chunks.push(...section("⛔ Qoldig‘i yo‘q", rows));
   }
 
-  let body = lines.join("\n").trim();
-  if (body.length > TEXT_LIMIT) {
-    body = body.slice(0, body.lastIndexOf("\n", TEXT_LIMIT)) + "\n…";
+  let parts = pack(chunks, PART_LIMIT - title.length - 20);
+  if (parts.length > MAX_PARTS) {
+    parts = parts.slice(0, MAX_PARTS);
+    parts[MAX_PARTS - 1] += "\n\n… davomi saytda: «Ochish» tugmasi.";
   }
-  return { title, body };
+  return { title, parts };
 }
 
 // ─── Отправка ───
@@ -219,11 +348,32 @@ async function recipients(): Promise<string[]> {
     .map((u) => u.id);
 }
 
+/** Сообщение, разрезанное на части, — в телеграм по порядку. */
+export async function sendParts(
+  userIds: string[],
+  msg: { title: string; parts: string[] }
+): Promise<void> {
+  const n = msg.parts.length;
+  for (let i = 0; i < n; i++) {
+    if (i > 0) await new Promise((res) => setTimeout(res, PART_PAUSE_MS));
+    await notifyTelegram(userIds, {
+      title: n === 1 ? msg.title : i === 0 ? `${msg.title} (1/${n})` : `${msg.title} (davomi ${i + 1}/${n})`,
+      body: msg.parts[i],
+      // кнопка «Ochish» — только под последней частью, а не под каждой
+      url: i === n - 1 ? "/dashboard/hisobot" : undefined,
+      tag: "hisobot",
+    });
+  }
+}
+
 /**
  * Сообщить о свежем отчёте. Вызывается после сохранения, в фоне.
  * Никогда не бросает: отчёт уже сохранён, телеграм — дополнение.
  */
-export async function alertStockReport(saved: { id: string; uploadedAt: Date }, r: ParsedReport) {
+export async function alertStockReport(
+  saved: { id: string; uploadedAt: Date; fileModifiedAt: Date | null },
+  r: ParsedReport
+) {
   try {
     if (!r.isStock) return;
     const ids = await recipients();
@@ -232,22 +382,24 @@ export async function alertStockReport(saved: { id: string; uploadedAt: Date }, 
     const prevRow = await prisma.stockReport.findFirst({
       where: { uploadedAt: { lte: saved.uploadedAt }, NOT: { id: saved.id } },
       orderBy: { uploadedAt: "desc" },
-      select: { uploadedAt: true, data: true },
+      select: { uploadedAt: true, fileModifiedAt: true, data: true },
     });
     const prev = prevRow ? (prevRow.data as unknown as ParsedReport) : null;
+    const prevItems = prev?.isStock ? itemsOf(prev) : null;
 
     const items = itemsOf(r);
-    const changes = prev?.isStock ? diffItems(itemsOf(prev), items) : null;
+    const changes = prevItems ? diffItems(prevItems, items) : null;
     const daily = !prevRow || prevRow.uploadedAt < tashkentDayStart(saved.uploadedAt);
 
-    const msg = buildMessage(r, items, changes, daily);
+    const msg = buildMessage(r, items, changes, daily, {
+      at: saved.fileModifiedAt ?? saved.uploadedAt,
+      prev: prevRow
+        ? { at: prevRow.fileModifiedAt ?? prevRow.uploadedAt, count: prevItems?.length ?? 0 }
+        : null,
+    });
     if (!msg) return;
 
-    await notifyTelegram(ids, {
-      ...msg,
-      url: "/dashboard/hisobot",
-      tag: "hisobot",
-    });
+    await sendParts(ids, msg);
   } catch (err) {
     console.error("hisobot alert", err);
   }

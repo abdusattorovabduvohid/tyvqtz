@@ -345,14 +345,14 @@ export async function parseReport(buf: Buffer): Promise<ParsedReport> {
 export async function saveReport(
   meta: { fileName: string; fileModifiedAt: Date | null },
   data: ParsedReport
-): Promise<{ id: string; uploadedAt: Date }> {
+): Promise<{ id: string; uploadedAt: Date; fileModifiedAt: Date | null }> {
   const saved = await prisma.stockReport.create({
     data: {
       fileName: meta.fileName,
       fileModifiedAt: meta.fileModifiedAt,
       data: data as unknown as Prisma.InputJsonValue,
     },
-    select: { id: true, uploadedAt: true },
+    select: { id: true, uploadedAt: true, fileModifiedAt: true },
   });
   await prisma.stockReport.deleteMany({
     where: { uploadedAt: { lt: new Date(Date.now() - KEEP_DAYS * 24 * 3600_000) } },
