@@ -79,6 +79,8 @@ model User {
   finishedStages         WagonStage[]            @relation("StageFinishedBy")
   wagonCreationApprovals WagonCreationApproval[] @relation("WagonCreationApprover")
   daySignoffs            WagonStageDaySignoff[]
+  photoReports           PhotoReport[]           @relation("PhotoReportAuthor")
+  photoReportSigns       PhotoReportSign[]       @relation("PhotoReportSigner")
 }
 
 // ──────────────────────────── Вагоны ────────────────────────────
@@ -446,4 +448,81 @@ model StockReport {
   data           Json
 
   @@index([uploadedAt])
+}
+
+// ──────────────────────────── Фотоотчёты ────────────────────────────
+
+// Фотоотчёт о сделанной работе (раздел «Rasm hisoboti»). С позициями вагона
+// не связан: человек пишет номер вагона руками и снимает работу камерой
+// прямо на сайте, а мастер и затем СТТК подписывают по очереди.
+//
+// Зачем: раньше «подпись» ставилась одной кнопкой, хоть из дома. Здесь
+// снимок можно сделать только живой камерой (выбора из галереи нет), а
+// время ставит сервер, а не телефон.
+//
+// Отчёт — доказательство для проверок, поэтому хранится бессрочно:
+//   · запись и подписи — в базе, навсегда;
+//   · снимок — в Supabase Storage (lib/storage.ts), в базе только путь:
+//     фото в базе раздули бы и её, и JSON-бэкапы;
+//   · закрытый отчёт (подписан СТТК или отклонён) бот кладёт в закрытую
+//     телеграм-группу архива: снимок файлом + вся цепочка подписей
+//     (lib/photo-archive.ts). Это и бесплатное бессрочное хранилище, и
+//     резервная копия.
+// Когда бесплатный гигабайт Storage подходит к концу, крон освобождает
+// место за счёт самых старых снимков, УЖЕ лежащих в архиве. Неархивированный
+// снимок не удаляется никогда.
+model PhotoReport {
+  id          String   @id @default(cuid())
+  // номер как ввели, без пробелов и в верхнем регистре; вагона в системе
+  // может и не быть — раздел намеренно от вагонов не зависит
+  wagonNumber String
+  userId      String // кто снял
+  user        User     @relation("PhotoReportAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  // пути в бакете; null — снимок перенесён только в телеграм-архив
+  photoPath   String?
+  thumbPath   String?
+  bytes       Int // снимок + превью, байт — из этого считается занятое место
+  // SHA-256 снимка при загрузке. Печатается в акте (dalolatnoma) и в
+  // архиве: по нему видно, что файл потом не подменяли
+  sha256      String?
+  // ── Телеграм-архив ──
+  archivedAt   DateTime?
+  archiveChat  String? // chat id группы архива
+  archiveMsgId Int? // id сообщения со снимком
+  archiveTries Int       @default(0) // неудачные попытки — после 20 бросаем
+  archiveTryAt DateTime? // последняя попытка; она же защита от двойной отправки
+  // id одноразового разрешения на съёмку (jti из токена). unique — один
+  // токен нельзя использовать дважды
+  captureId   String   @unique
+  status      String   @default("master") // master | otk | done | rejected
+  ip          String?
+  device      String?
+  userAgent   String?
+  // время снимка — серверное, телефонным часам не верим
+  createdAt   DateTime @default(now())
+
+  signs PhotoReportSign[]
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@index([wagonNumber])
+  @@index([createdAt])
+}
+
+// Подпись шага: master — любой мастер, otk — СТТК. Один шаг — одна подпись.
+model PhotoReportSign {
+  id       String      @id @default(cuid())
+  reportId String
+  report   PhotoReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  step     String // master | otk
+  userId   String
+  user     User        @relation("PhotoReportSigner", fields: [userId], references: [id], onDelete: Cascade)
+  decision String // accepted | rejected
+  comment  String? // причина отказа
+  ip       String?
+  device   String?
+  signedAt DateTime    @default(now())
+
+  @@unique([reportId, step])
+  @@index([userId])
 }

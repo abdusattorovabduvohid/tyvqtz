@@ -86,8 +86,11 @@ export function RoleFormModal({ opened, onClose, onSaved, initial }: Props) {
       const current = new Set(prev[section] ?? []);
       if (checked) {
         current.add(action);
-        // выбор любого действия подразумевает просмотр
-        current.add("view");
+        // выбор любого действия подразумевает просмотр — если у секции он
+        // вообще есть (у подписей фотоотчётов только «update»)
+        if (SECTIONS.find((s) => s.key === section)?.actions.includes("view") ?? true) {
+          current.add("view");
+        }
       } else {
         current.delete(action);
         if (action === "view") current.clear();

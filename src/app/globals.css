@@ -412,6 +412,36 @@ summary {
   transform: scale(0.985);
 }
 
+/* Печать (акт фотоотчёта): на бумагу идёт только сам документ — без шапки,
+   меню и кнопок, на белом фоне, блоки не рвутся между страницами. */
+@media print {
+  .mantine-AppShell-header,
+  .mantine-AppShell-navbar,
+  .no-print {
+    display: none !important;
+  }
+  .mantine-AppShell-main {
+    padding: 0 !important;
+    min-height: 0 !important;
+    background: #fff !important;
+  }
+  .reveal-up {
+    animation: none !important;
+  }
+  .act-sheet {
+    box-shadow: none !important;
+    border: 0 !important;
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  .act-photo {
+    max-height: 115mm !important;
+  }
+  .act-block {
+    break-inside: avoid;
+  }
+}
+
 /* Системная настройка «меньше движения» — уважаем её глобально, чтобы про
    неё не нужно было помнить в каждом компоненте. */
 @media (prefers-reduced-motion: reduce) {

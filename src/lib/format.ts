@@ -15,6 +15,26 @@ export function formatDateTime(iso: string | Date): string {
   return `${formatDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+const WEEKDAYS: Record<"uz" | "ru", string[]> = {
+  uz: ["Yakshanba", "Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba"],
+  ru: ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"],
+};
+
+// «16.12.2026 · Chorshanba · 10:42» — под подписями фотоотчётов: там важно,
+// в какой именно день недели ставили подпись.
+//
+// Всегда по Ташкенту (UTC+5, перехода на летнее время нет), а не по часам
+// устройства: акт печатается и на сервере (там UTC), и в архиве телеграма, и
+// время в нём должно совпадать с тем, что видели на заводе.
+export function formatDateTimeWeekday(iso: string | Date, lang: "uz" | "ru" = "uz"): string {
+  const d = new Date((typeof iso === "string" ? new Date(iso) : iso).getTime() + 5 * 3600_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return (
+    `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}.${d.getUTCFullYear()} · ` +
+    `${WEEKDAYS[lang][d.getUTCDay()]} · ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
+  );
+}
+
 
 // ─── Календарный план этапов ───
 // Этапы идут последовательно, один за другим. Выходные (сб/вс) пропускаются:

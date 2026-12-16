@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { telegramSend } from "@/lib/notify";
 import { NOTIFICATIONS_ENABLED } from "@/lib/features";
+import { setArchiveChat } from "@/lib/photo-archive";
 
 // Вебхук телеграм-бота. Телеграм сам стучится сюда на каждое сообщение.
 //
@@ -12,6 +13,9 @@ import { NOTIFICATIONS_ENABLED } from "@/lib/features";
 // Понимает две команды:
 //   /start <код> — привязать этот чат к сотруднику (код берётся на сайте)
 //   /stop        — отвязать
+//   /arxiv       — (в группе, только суперадмин) сделать группу архивом фотоотчётов;
+//                  то же делает ссылка t.me/<бот>?startgroup=arxiv: телеграм
+//                  добавляет бота в группу и сам шлёт там «/start@<бот> arxiv»
 
 export async function POST(req: Request) {
   // раздел выключен: молча проглатываем апдейты, иначе телеграм копит ошибки
@@ -34,7 +38,9 @@ export async function POST(req: Request) {
     const chat = String(chatId);
     const tgUser = msg?.from?.username ? `@${msg.from.username}` : null;
 
-    if (text.startsWith("/start")) {
+    const arxivCmd = text.startsWith("/arxiv") || /^\/start(@\w+)?\s+arxiv$/i.test(text);
+
+    if (text.startsWith("/start") && !arxivCmd) {
       const code = text.split(/\s+/)[1];
       if (!code) {
         await telegramSend(
@@ -77,6 +83,34 @@ export async function POST(req: Request) {
         data: { telegramChatId: null, telegramUsername: null },
       });
       await telegramSend(chat, "Xabarlar o‘chirildi. Qayta ulash — saytdagi «Bildirishnomalar» sahifasida.");
+      return NextResponse.json({ ok: true });
+    }
+
+    // /arxiv — сделать эту группу архивом фотоотчётов (lib/photo-archive.ts).
+    // Только суперадмин и только в группе: личный чат для архива не годится,
+    // а чужой человек не должен перенаправить архив к себе.
+    if (arxivCmd) {
+      const type = msg?.chat?.type;
+      if (type !== "group" && type !== "supergroup") {
+        await telegramSend(chat, "Bu buyruq arxiv uchun ochilgan yopiq guruhda yuboriladi.");
+        return NextResponse.json({ ok: true });
+      }
+      const fromId = msg?.from?.id ? String(msg.from.id) : null;
+      const admin = fromId
+        ? await prisma.user.findFirst({
+            where: { telegramChatId: fromId, isActive: true, role: { isSuperAdmin: true } },
+            select: { id: true },
+          })
+        : null;
+      if (!admin) {
+        await telegramSend(chat, "Arxivni faqat saytga Telegram'i ulangan superadmin belgilay oladi.");
+        return NextResponse.json({ ok: true });
+      }
+      await setArchiveChat(chat);
+      await telegramSend(
+        chat,
+        "✅ Bu guruh rasm hisobotlari arxivi qilib belgilandi.\n\nTasdiqlangan va rad etilgan har bir hisobot shu yerga keladi: asl rasm fayli va imzolar zanjiri. Guruhni o‘chirmang va botni chiqarib yubormang."
+      );
       return NextResponse.json({ ok: true });
     }
 

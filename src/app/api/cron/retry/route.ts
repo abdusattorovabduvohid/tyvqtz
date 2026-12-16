@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { flushOutbox } from "@/lib/notify";
 import { notificationsOff } from "@/lib/feature-guard";
 import { authorizedCron } from "@/lib/cron";
+import { archivePending } from "@/lib/photo-archive";
 
 // Добивает недоставленные уведомления из очереди NotificationOutbox.
 //
@@ -28,7 +29,12 @@ export async function GET(req: Request) {
   }
 
   const result = await flushOutbox();
-  return NextResponse.json({ ok: true, ...result });
+  // и фотоотчёты, которые не ушли в телеграм-архив сразу после подписи
+  const archived = await archivePending().catch((err) => {
+    console.error("cron/retry archive", err);
+    return 0;
+  });
+  return NextResponse.json({ ok: true, ...result, archived });
 }
 
 export const POST = GET;

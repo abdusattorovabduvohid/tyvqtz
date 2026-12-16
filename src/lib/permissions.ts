@@ -12,6 +12,9 @@ export interface SectionDef {
   href: string;
   // доступные действия в секции
   actions: Action[];
+  // false — секция только для прав, пункта меню у неё нет (подписи
+  // фотоотчётов: страница у них общая с «photo-reports»)
+  menu?: boolean;
 }
 
 export const SECTIONS: SectionDef[] = [
@@ -59,6 +62,34 @@ export const SECTIONS: SectionDef[] = [
     description: "Ежедневная проверка запасов из 1С",
     href: "/dashboard/hisobot",
     actions: ["view"],
+  },
+  {
+    // Фотоотчёты о сделанной работе. view — видеть все отчёты, create —
+    // снимать (например, бригадиру). Удалять отчёт может только суперадмин:
+    // это доказательство для проверок. Подписи вынесены в две отдельные
+    // секции ниже: мастер и СТТК — разные люди, и одного действия «update»
+    // на оба шага не хватило бы.
+    key: "photo-reports",
+    label: "Фотоотчёты",
+    description: "Снимок работы камерой и подписи мастера и СТТК",
+    href: "/dashboard/photo-reports",
+    actions: ["view", "create"],
+  },
+  {
+    key: "photo-master",
+    label: "Фотоотчёты: подпись мастера",
+    description: "Первая подпись под фотоотчётом",
+    href: "/dashboard/photo-reports",
+    actions: ["update"],
+    menu: false,
+  },
+  {
+    key: "photo-otk",
+    label: "Фотоотчёты: подпись СТТК",
+    description: "Вторая подпись, после мастера",
+    href: "/dashboard/photo-reports",
+    actions: ["update"],
+    menu: false,
   },
 ];
 
@@ -148,6 +179,25 @@ export function visibleSections(
   role: Pick<SessionRole, "isSuperAdmin" | "permissions"> | null | undefined
 ): SectionDef[] {
   if (!role) return [];
-  if (role.isSuperAdmin) return SECTIONS;
-  return SECTIONS.filter((s) => can(role, s.key, "view"));
+  const menu = SECTIONS.filter((s) => s.menu !== false);
+  if (role.isSuperAdmin) return menu;
+  return menu.filter(
+    (s) =>
+      can(role, s.key, "view") ||
+      // фотоотчёты нужны и тем, кто только снимает или только подписывает:
+      // им не обязательно видеть чужие отчёты, но страница нужна
+      (s.key === "photo-reports" && canOpenPhotoReports(role))
+  );
+}
+
+// Есть ли у роли хоть какое-то дело на странице фотоотчётов.
+export function canOpenPhotoReports(
+  role: Pick<SessionRole, "isSuperAdmin" | "permissions"> | null | undefined
+): boolean {
+  return (
+    can(role, "photo-reports", "view") ||
+    can(role, "photo-reports", "create") ||
+    can(role, "photo-master", "update") ||
+    can(role, "photo-otk", "update")
+  );
 }

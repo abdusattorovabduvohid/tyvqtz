@@ -4,6 +4,8 @@ import { wagonSchedule } from "@/lib/format";
 import { notifyUsers, notifyUsersAndGroup, flushOutbox } from "@/lib/notify";
 import { notificationsOff } from "@/lib/feature-guard";
 import { authorizedCron } from "@/lib/cron";
+import { offloadArchivedPhotos, storageAlert } from "@/lib/photo-reports";
+import { archivePending } from "@/lib/photo-archive";
 
 // Ежедневные напоминания по плану. Запускается кроном раз в сутки утром
 // (см. vercel.json). Смотрит план дат каждого вагона и шлёт:
@@ -132,19 +134,36 @@ async function run() {
   return sent;
 }
 
-export async function GET(req: Request) {
-  const off = notificationsOff();
-  if (off) return off;
+// Фотоотчёты: добить телеграм-архив, при заполненном хранилище убрать из
+// него старые уже заархивированные снимки, при нехватке места — сказать
+// суперадмину. Отдельно от уведомлений: сбой хранилища не должен им мешать.
+async function photoHousekeeping() {
+  try {
+    const archived = await archivePending(10);
+    const { used, freed } = await offloadArchivedPhotos();
+    const alerted = await storageAlert(used);
+    return { archived, freed, usedMb: Math.round(used / 1024 / 1024), alerted };
+  } catch (err) {
+    console.error("cron/notify photos", err);
+    return "error";
+  }
+}
 
+export async function GET(req: Request) {
   if (!authorizedCron(req)) {
     return NextResponse.json({ error: "Недостаточно прав" }, { status: 401 });
   }
+  const photos = await photoHousekeeping();
+
+  const off = notificationsOff();
+  if (off) return NextResponse.json({ ok: true, photos, notifications: "off" });
+
   try {
     const sent = await run();
     // Заодно добиваем вчерашние недоставленные: даже если внешний
     // планировщик отвалился, раз в сутки очередь всё равно разберётся.
     const retried = await flushOutbox();
-    return NextResponse.json({ ok: true, sent, retried });
+    return NextResponse.json({ ok: true, sent, retried, photos });
   } catch (err) {
     console.error("cron/notify", err);
     return NextResponse.json({ error: "Ошибка крона" }, { status: 500 });
