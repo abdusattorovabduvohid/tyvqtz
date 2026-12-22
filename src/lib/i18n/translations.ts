@@ -526,6 +526,8 @@ const ru: Dict = {
   "control.todayFail": "Неудачных попыток",
   "control.backup": "Резервная копия базы",
   "control.backupNever": "Отметки нет — проверьте GitHub Actions",
+  "control.backupStale": "копия не снимается, проверьте GitHub Actions",
+  "control.backupInfo": "Восстановление проверено: {tables} таблиц, {rows} строк · {kb} КБ, зашифровано",
   "control.notify": "Уведомления",
   "control.notifyQueue":
     "В очереди на повтор: {queued} · не доставлено: {gaveUp}",
@@ -1236,6 +1238,8 @@ const uz: Dict = {
     "{name} bu qurilmadan endi sizning ruxsatingizsiz kira olmaydi. Hozir ochiq seansi uzilmaydi — buning uchun «Chiqarish» tugmasi bor.",
   "control.here": "Shu qurilma",
   "control.you": "Siz",
+  "control.backupStale": "zaxira olinmayapti, GitHub Actions’ni tekshiring",
+  "control.backupInfo": "Tiklab tekshirilgan: {tables} ta jadval, {rows} ta qator · {kb} KB, shifrlangan",
   "control.admin": "Admin: {name}",
   "control.markMine": "Bu men",
   "control.unmarkMine": "Men emas",

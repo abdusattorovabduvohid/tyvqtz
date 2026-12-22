@@ -17,7 +17,7 @@
 
 import { prisma } from "./db";
 import { getSetting, setSetting } from "./settings";
-import { telegramEnabled, telegramSend } from "./notify";
+import { telegramEnabled } from "./notify";
 import { downloadObject } from "./storage";
 import { formatDateTimeWeekday } from "./format";
 
@@ -204,15 +204,4 @@ export async function setArchiveChat(chat: string) {
     where: { archivedAt: null },
     data: { archiveTries: 0, archiveTryAt: null },
   });
-}
-
-/** Сообщение всем суперадминам с подключённым телеграмом. */
-export async function tellSuperAdmins(text: string, url?: string) {
-  const admins = await prisma.user.findMany({
-    where: { isActive: true, telegramChatId: { not: null }, role: { isSuperAdmin: true } },
-    select: { telegramChatId: true },
-  });
-  await Promise.allSettled(
-    admins.map((a) => telegramSend(a.telegramChatId as string, text, url ? { url, buttonText: "Ochish" } : {}))
-  );
 }

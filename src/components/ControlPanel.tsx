@@ -108,6 +108,10 @@ interface ControlData {
     trustedCount: number;
   };
   lastBackupAt: string | null;
+  // что восстановилось при ночной проверке копии (воркфлоу db-backup.yml)
+  lastBackupInfo: { tables: number; rows: number; kb: number } | null;
+  // копии нет больше двух суток
+  backupStale: boolean;
   onlineMin: number;
   counts: { online: number; todayOk: number; todayFail: number };
   people: Person[];
@@ -497,11 +501,21 @@ export function ControlPanel({ meId }: { meId: string }) {
             <Text size="sm" fw={600}>
               {t("control.backup")}
             </Text>
-            <Text size="xs" c={data.lastBackupAt ? "dimmed" : "red.7"}>
+            <Text size="xs" c={data.backupStale ? "red.7" : "dimmed"}>
               {data.lastBackupAt
                 ? timeAgo(data.lastBackupAt, t)
                 : t("control.backupNever")}
+              {data.lastBackupAt && data.backupStale && ` — ${t("control.backupStale")}`}
             </Text>
+            {data.lastBackupInfo && !data.backupStale && (
+              <Text size="xs" c="dimmed">
+                {t("control.backupInfo", {
+                  tables: data.lastBackupInfo.tables,
+                  rows: data.lastBackupInfo.rows,
+                  kb: data.lastBackupInfo.kb,
+                })}
+              </Text>
+            )}
           </Box>
         </Group>
       </Card>

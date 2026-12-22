@@ -1,119 +1,271 @@
-# Еженедельная резервная копия базы.
+# Ежедневная резервная копия базы.
 #
-# На бесплатном тарифе Supabase автоматических бэкапов НЕТ вообще: если данные
+# На бесплатном тарифе Supabase автоматических бэкапов нет: если данные
 # потеряются (неудачный `prisma db push`, ошибочный DELETE), восстановить их
-# неоткуда. Этот воркфлоу снимает дамп и кладёт его в артефакты Actions.
+# неоткуда. Этот воркфлоу каждую ночь:
+#   1. снимает дамп схемы public — это все данные сайта. Служебные схемы
+#      Supabase (auth, storage …) сайт не использует, а в чистый Postgres они
+#      всё равно не встают;
+#   2. ПРОВЕРЯЕТ дамп: поднимает пустой Postgres, восстанавливает его туда и
+#      сверяет таблицы и число строк с живой базой. Копия, которую ни разу не
+#      восстанавливали, — не копия;
+#   3. шифрует (AES-256). Репозиторий публичный, а артефакты публичного
+#      репозитория может скачать любой, кто вошёл в GitHub. В дампе —
+#      персональные данные сотрудников;
+#   4. кладёт зашифрованный файл в артефакты (90 дней);
+#   5. отмечается на сайте (панель контроля), а сайт раз в неделю пересылает
+#      этот же файл суперадминам в телеграм — бессрочная копия вне GitHub.
 #
-# Что нужно один раз настроить руками:
-#   Settings → Secrets and variables → Actions → New repository secret
-#   Имя:      SUPABASE_DB_URL
-#   Значение: строка POSTGRES_URL_NON_POOLING из .env
+# Секреты (Settings → Secrets and variables → Actions):
+#   SUPABASE_DB_URL  — строка POSTGRES_URL_NON_POOLING из .env. Именно
+#                      NON_POOLING: через pgbouncer pg_dump делает битый дамп.
+#   BACKUP_PASSWORD  — пароль шифрования. Без него воркфлоу падает, а не
+#                      выкладывает дамп открытым. Пароль надо хранить и вне
+#                      GitHub: прочитать секрет обратно нельзя, а без пароля
+#                      копии бесполезны.
+#   CRON_SECRET      — тот же, что в Vercel; нужен только для отметки на сайте.
 #
-# Важно: именно NON_POOLING. Обычный адрес идёт через pgbouncer, а он не
-# поддерживает служебные запросы pg_dump — дамп получится битым.
+# Восстановление (Git Bash на Windows — там есть openssl и gunzip):
+#   export BACKUP_PASSWORD='пароль'
+#   openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSWORD \
+#     -in tyvqtz-ДАТА.sql.gz.enc | gunzip > backup.sql
+#   psql "строка подключения к НОВОЙ пустой базе" -f backup.sql
+# Ошибка «schema "public" already exists» при этом безвредна.
+#
+# Логи публичного репозитория видны всем, поэтому в лог не попадает ничего из
+# данных: ни строки подключения, ни число строк по таблицам, ни текст ошибок
+# восстановления (в нём бывают значения из базы).
 
 name: Резервная копия базы
 
 on:
   schedule:
-    # Каждое воскресенье в 03:00 UTC — это 08:00 по Ташкенту.
-    - cron: "0 3 * * 0"
-  # Ручной запуск со вкладки Actions: нужен, чтобы снять дамп ПЕРЕД
-  # каждым `prisma db push` — самой опасной операцией в проекте.
+    # Каждую ночь в 22:00 UTC — 03:00 по Ташкенту, когда сайтом не пользуются.
+    - cron: "0 22 * * *"
+  # Ручной запуск со вкладки Actions — например, ПЕРЕД `prisma db push`,
+  # самой опасной операцией в проекте.
   workflow_dispatch:
 
+permissions:
+  contents: read
+  # для последнего шага: попросить GitHub не выключать расписание
+  actions: write
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
 jobs:
-  dump:
+  backup:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # pg_dump отказывается работать, если он старше сервера… или младше:
+      # системный клиент раннера отстаёт от Supabase. Берём официальный образ
+      # с зафиксированной версией. Ошибка «server version mismatch» — поднять тег.
+      PG_IMAGE: postgres:17
+      # Адрес сайта не секрет. Раньше он брался из секрета APP_URL, а там
+      # оказался домен vercel.app — он отвечает 308, и отметка молча не
+      # проходила с сентября 2026-го.
+      SITE_URL: https://tyvqtz.uz
+
     steps:
-      - name: Снять дамп
+      - name: Проверить секреты
         env:
-          # Читаем секрет в промежуточную переменную и чистим его ниже.
-          # При вставке в веб-форму GitHub в конец значения попадает перевод
-          # строки, и pg_dump падает с «invalid sslmode value: require\n».
-          # Чиним это здесь, а не просим человека переклеивать секрет:
-          # второй раз наступать на те же грабли незачем.
           RAW_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        # pg_dump отказывается работать, если его версия старше версии
-        # сервера. Системный клиент раннера отстаёт и ломается после
-        # очередного апгрейда Postgres на стороне Supabase, поэтому берём
-        # официальный образ с зафиксированной версией. Если появится ошибка
-        # «server version mismatch» — поднять тег postgres:NN.
+          RAW_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
         run: |
           set -euo pipefail
 
-          # Пробелов в строке подключения быть не может, поэтому смело
-          # вычищаем любые — вместе с переводом строки из формы.
+          # При вставке в форму секретов GitHub в конец значения попадает
+          # перевод строки, а из .env значение копируют вместе с кавычками.
+          # Пробелов в строке подключения и в пароле нет — чистим смело.
           DB_URL="$(printf '%s' "$RAW_DB_URL" | tr -d '[:space:]')"
-          # И кавычки, если значение скопировали из .env вместе с ними.
           DB_URL="${DB_URL%\"}"
           DB_URL="${DB_URL#\"}"
+          PASSWORD="$(printf '%s' "$RAW_PASSWORD" | tr -d '[:space:]')"
 
-          # Очищенное значение отличается от секрета, поэтому автоматическая
-          # маскировка GitHub на него не действует — маскируем вручную.
-          echo "::add-mask::$DB_URL"
+          # Очищенные значения отличаются от секретов, автоматическая
+          # маскировка GitHub на них не действует — маскируем вручную.
+          [ -n "$DB_URL" ] && echo "::add-mask::$DB_URL"
+          [ -n "$PASSWORD" ] && echo "::add-mask::$PASSWORD"
 
           case "$DB_URL" in
             postgres://*|postgresql://*) ;;
             "") echo "::error::Секрет SUPABASE_DB_URL пуст"; exit 1 ;;
             *)  echo "::error::SUPABASE_DB_URL не похож на строку подключения"; exit 1 ;;
           esac
+          if [ "${#PASSWORD}" -lt 16 ]; then
+            echo "::error::Секрет BACKUP_PASSWORD не задан или короче 16 символов. Открытым дамп не выкладываем."
+            exit 1
+          fi
 
+          {
+            echo "DB_URL=$DB_URL"
+            echo "BACKUP_PASSWORD=$PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Снять дамп
+        run: |
+          set -euo pipefail
           mkdir -p dump
-          # Передаём переменную по имени, а не значением: так строка с паролем
+          # Переменную передаём по имени, а не значением: так строка с паролем
           # не попадает в список процессов раннера.
-          export DB_URL
-          docker run --rm -e DB_URL -v "$PWD/dump:/dump" postgres:17 \
-            sh -c 'pg_dump "$DB_URL" --no-owner --no-privileges -f /dump/backup.sql'
-          gzip -9 dump/backup.sql
-          mv dump/backup.sql.gz "dump/tyvqtz-$(date +%F).sql.gz"
-          ls -lh dump
+          docker run --rm -e DB_URL -v "$PWD/dump:/dump" "$PG_IMAGE" \
+            sh -c 'pg_dump "$DB_URL" --schema=public --no-owner --no-privileges -f /dump/backup.sql'
+          size=$(stat -c %s dump/backup.sql)
+          echo "Дамп: $((size / 1024)) КБ"
+          if [ "$size" -lt 10240 ]; then
+            echo "::error::Дамп подозрительно маленький ($size байт)"
+            exit 1
+          fi
 
-      # Дамп содержит персональные данные сотрудников, поэтому он идёт в
-      # артефакты, а НЕ в репозиторий: в гите он остался бы навсегда и попал
-      # бы к каждому, у кого есть доступ к коду.
+      - name: Проверить восстановлением
+        run: |
+          set -euo pipefail
+
+          docker run -d --name restore -e POSTGRES_PASSWORD=restore -e POSTGRES_DB=restore "$PG_IMAGE" > /dev/null
+          # По TCP, а не через сокет: при первом старте образ поднимает
+          # временный сервер только на сокете, а потом перезапускает его.
+          for i in $(seq 1 60); do
+            if docker exec restore pg_isready -q -h 127.0.0.1 -U postgres -d restore; then break; fi
+            sleep 1
+          done
+
+          # Без ON_ERROR_STOP: служебные мелочи вроде «схема public уже есть»
+          # не должны валить проверку. Итог решает сверка данных ниже.
+          docker exec -i restore psql -q -U postgres -d restore -v ON_ERROR_STOP=0 \
+            < dump/backup.sql > /dev/null 2> restore.err || true
+
+          # Таблица|строк — одинаково для восстановленной и живой базы.
+          Q="select table_name || '|' || (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from public.%I', table_name), false, true, '')))[1]::text
+             from information_schema.tables
+             where table_schema = 'public' and table_type = 'BASE TABLE'
+             order by 1"
+          export Q
+          docker exec -e Q restore sh -c 'psql -At -U postgres -d restore -c "$Q"' > restored.txt
+          docker run --rm -e DB_URL -e Q "$PG_IMAGE" sh -c 'psql "$DB_URL" -At -c "$Q"' > live.txt
+
+          python3 - <<'PY'
+          import os
+
+          def load(path):
+              d = {}
+              for line in open(path, encoding="utf-8"):
+                  line = line.strip()
+                  if line:
+                      name, _, n = line.rpartition("|")
+                      d[name] = int(n or 0)
+              return d
+
+          live, rest = load("live.txt"), load("restored.txt")
+          errors = [l for l in open("restore.err", encoding="utf-8", errors="replace") if "ERROR:" in l]
+
+          missing = sorted(set(live) - set(rest))
+          emptied = sorted(t for t in live if live[t] > 0 and rest.get(t, 0) == 0)
+          # между дампом и подсчётом сайт живёт, строки прибавляются —
+          # небольшая разница нормальна, большая — нет
+          short = sorted(t for t in live if t in rest and live[t] - rest[t] > max(50, live[t] // 10))
+
+          tables, rows = len(rest), sum(rest.values())
+          ok = bool(live) and not missing and not emptied and "User" in rest and rest["User"] > 0
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as s:
+              s.write(f"### {'✅' if ok else '❌'} Проверка восстановлением\n\n")
+              s.write(f"Восстановлено таблиц: {tables} из {len(live)}, строк: {rows}. ")
+              s.write(f"Ошибок psql: {len(errors)}.\n\n")
+              if missing: s.write(f"Не восстановились таблицы: {', '.join(missing)}\n\n")
+              if emptied: s.write(f"Пустые после восстановления: {', '.join(emptied)}\n\n")
+              if short:   s.write(f"Заметно меньше строк, чем в живой базе: {', '.join(short)}\n\n")
+
+          print(f"Восстановлено таблиц: {tables} из {len(live)}, строк: {rows}, ошибок psql: {len(errors)}")
+          # текст ошибок с данными в публичный лог не пишем — только начало
+          # первых, без значений в кавычках
+          import re
+          for l in errors[:5]:
+              print("  " + re.sub(r"\"[^\"]*\"|'[^']*'", "…", l.split("ERROR:", 1)[1]).strip()[:120])
+
+          with open(os.environ["GITHUB_ENV"], "a") as e:
+              e.write(f"BACKUP_TABLES={tables}\nBACKUP_ROWS={rows}\n")
+
+          if not ok:
+              print("::error::Дамп не восстанавливается полностью — смотрите сводку запуска")
+              raise SystemExit(1)
+          PY
+
+      - name: Сжать и зашифровать
+        run: |
+          set -euo pipefail
+          name="tyvqtz-$(TZ=Asia/Tashkent date +%F).sql.gz.enc"
+          gzip -9 dump/backup.sql
+          mkdir -p out
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:BACKUP_PASSWORD \
+            -in dump/backup.sql.gz -out "out/$name"
+          # Проверяем, что файл этим паролем действительно расшифровывается
+          # и внутри целый gzip, — иначе узнали бы об этом в день беды.
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BACKUP_PASSWORD \
+            -in "out/$name" | gzip -t
+          rm -f dump/backup.sql.gz restored.txt live.txt restore.err
+          ls -lh out
+          echo "BACKUP_FILE=out/$name" >> "$GITHUB_ENV"
+
+      # Только зашифрованный файл: открытый дамп остаётся на раннере, а он
+      # уничтожается вместе с машиной после запуска.
       - name: Сохранить артефакт
         uses: actions/upload-artifact@v4
         with:
           name: db-backup-${{ github.run_id }}
-          path: dump/*.sql.gz
+          path: out/*.enc
           retention-days: 90
           if-no-files-found: error
 
-      # Чтобы дата последней копии была видна прямо в панели контроля и
-      # суперадмину не приходилось лезть сюда, в Actions, ради проверки.
-      # Секреты те же, что у крона: APP_URL и CRON_SECRET.
-      - name: Отметить копию в системе
-        # Шаг необязательный: не отметилось — копия всё равно снята и лежит
-        # в артефактах, ронять из-за этого воркфлоу незачем.
+      # Чтобы дата последней копии была видна в панели контроля, а сайт мог
+      # переслать файл в телеграм и напомнить, если копии перестанут сниматься.
+      - name: Отметить копию на сайте
+        # Не отметилось — копия всё равно снята и лежит в артефактах. Но
+        # молча это больше не проходит: предупреждение видно в сводке
+        # запуска, а сайт через двое суток без отметки сам напишет
+        # суперадминам (lib/backup.ts).
         continue-on-error: true
         env:
-          # Как и строку подключения выше, чистим от перевода строки: при
-          # вставке в форму секретов GitHub он попадает в конец значения, и
-          # заголовок Authorization уезжает с «\n» — сервер отвечает 401.
-          RAW_APP_URL: ${{ secrets.APP_URL }}
           RAW_CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           set -euo pipefail
-
-          # Ни в адресе, ни в секрете пробелов быть не может.
-          APP_URL="$(printf '%s' "$RAW_APP_URL" | tr -d '[:space:]')"
           CRON_SECRET="$(printf '%s' "$RAW_CRON_SECRET" | tr -d '[:space:]')"
-          echo "::add-mask::$CRON_SECRET"
-
-          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
-            echo "APP_URL или CRON_SECRET не заданы — пропускаю отметку"
-            exit 0
-          fi
-
-          # Без -f, чтобы код ответа было видно в логе: молчаливое падение
-          # здесь уже один раз стоило отладки.
-          code=$(curl -sS -o /dev/null -w '%{http_code}' \
-            -X POST "${APP_URL%/}/api/backup/ping" \
-            -H "Authorization: Bearer $CRON_SECRET" \
-            --max-time 20)
-          echo "Ответ сервера: HTTP $code"
-          if [ "$code" != "200" ]; then
-            echo "::warning::Отметка не прошла (HTTP $code). Копия снята и лежит в артефактах."
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::warning::Секрет CRON_SECRET не задан — отметки на сайте не будет"
             exit 1
           fi
+          echo "::add-mask::$CRON_SECRET"
+
+          size=$(stat -c %s "$BACKUP_FILE")
+          args=(-F "tables=$BACKUP_TABLES" -F "rows=$BACKUP_ROWS" -F "kb=$((size / 1024))")
+          # у Vercel потолок тела запроса 4,5 МБ: большой файл не шлём, только отметку
+          if [ "$size" -lt 4000000 ]; then
+            args+=(-F "file=@$BACKUP_FILE;type=application/octet-stream")
+          fi
+
+          code=$(curl -sS -o resp.txt -w '%{http_code}' -X POST "$SITE_URL/api/backup/ping" \
+            -H "Authorization: Bearer $CRON_SECRET" --max-time 60 "${args[@]}")
+          echo "Ответ сайта: HTTP $code $(head -c 200 resp.txt)"
+          if [ "$code" != "200" ]; then
+            hint=""
+            [ "$code" = "401" ] && hint=" CRON_SECRET в GitHub не совпадает с тем, что в Vercel."
+            echo "::warning::Отметка на сайте не прошла (HTTP $code).$hint Копия снята и лежит в артефактах."
+            exit 1
+          fi
+
+      # В публичном репозитории GitHub выключает расписание, если в репозиторий
+      # 60 дней ничего не пушили. Так и случилось в ноябре 2026-го: копии молча
+      # не снимались месяц. Запрос «включить» сбрасывает этот счётчик (так же
+      # работает keepalive-workflow).
+      - name: Не дать GitHub выключить расписание
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -sS -o /dev/null -w 'enable: HTTP %{http_code}\n' -X PUT \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/db-backup.yml/enable"

@@ -6,6 +6,7 @@ import { notificationsOff } from "@/lib/feature-guard";
 import { authorizedCron } from "@/lib/cron";
 import { offloadArchivedPhotos, storageAlert } from "@/lib/photo-reports";
 import { archivePending } from "@/lib/photo-archive";
+import { backupStaleAlert } from "@/lib/backup";
 
 // Ежедневные напоминания по плану. Запускается кроном раз в сутки утром
 // (см. vercel.json). Смотрит план дат каждого вагона и шлёт:
@@ -154,16 +155,21 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Недостаточно прав" }, { status: 401 });
   }
   const photos = await photoHousekeeping();
+  // резервная копия не снималась больше двух суток — сказать суперадминам
+  const backupAlert = await backupStaleAlert().catch((err) => {
+    console.error("cron/notify backup", err);
+    return "error" as const;
+  });
 
   const off = notificationsOff();
-  if (off) return NextResponse.json({ ok: true, photos, notifications: "off" });
+  if (off) return NextResponse.json({ ok: true, photos, backupAlert, notifications: "off" });
 
   try {
     const sent = await run();
     // Заодно добиваем вчерашние недоставленные: даже если внешний
     // планировщик отвалился, раз в сутки очередь всё равно разберётся.
     const retried = await flushOutbox();
-    return NextResponse.json({ ok: true, sent, retried, photos });
+    return NextResponse.json({ ok: true, sent, retried, photos, backupAlert });
   } catch (err) {
     console.error("cron/notify", err);
     return NextResponse.json({ error: "Ошибка крона" }, { status: 500 });

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { handleError, requireSuperAdmin } from "@/lib/api";
 import { presenceOf, ONLINE_MIN, IDLE_MIN } from "@/lib/presence";
 import { getSetting, isSiteEnabled, LAST_BACKUP_AT } from "@/lib/settings";
+import { BACKUP_STALE_MS, LAST_BACKUP_INFO, parseBackupInfo } from "@/lib/backup";
 import { NOTIFICATIONS_ENABLED } from "@/lib/features";
 import { telegramWebhookHealth } from "@/lib/notify";
 import { DEVICE_SELECT, deviceRow, currentDeviceId } from "@/lib/device-guard";
@@ -33,6 +34,7 @@ export async function GET() {
       todayFail,
       activeDevices,
       adminDevices,
+      backupInfo,
     ] = await Promise.all([
         isSiteEnabled(),
         getSetting(LAST_BACKUP_AT),
@@ -99,6 +101,7 @@ export async function GET() {
           where: { usedByAdminId: { not: null } },
           select: { userId: true, deviceId: true, usedByAdminId: true },
         }),
+        getSetting(LAST_BACKUP_INFO),
       ]);
 
     // Здоровье уведомлений: сколько застряло в очереди, по скольким сдались
@@ -191,6 +194,9 @@ export async function GET() {
     return NextResponse.json({
       siteEnabled,
       lastBackupAt: lastBackup,
+      // что восстановилось при ночной проверке и не пора ли бить тревогу
+      lastBackupInfo: parseBackupInfo(backupInfo),
+      backupStale: !lastBackup || now - Date.parse(lastBackup) > BACKUP_STALE_MS,
       onlineMin: ONLINE_MIN,
       counts: {
         online: people.filter((p) => p.state === "online").length,

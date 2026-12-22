@@ -10,7 +10,8 @@ import type { SessionUser } from "./auth";
 import { can, type SessionRole } from "./permissions";
 import { getSetting, setSetting } from "./settings";
 import { deleteObjects, signedUrls, storageConfigured } from "./storage";
-import { archiveChat, archiveLink, tellSuperAdmins } from "./photo-archive";
+import { archiveChat, archiveLink } from "./photo-archive";
+import { tellSuperAdmins } from "./notify";
 import {
   CAPTURE_TTL_SEC,
   asPhotoStatus,

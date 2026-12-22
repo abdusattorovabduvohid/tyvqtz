@@ -288,6 +288,67 @@ export async function telegramSend(
   }
 }
 
+/** Файл в телеграм документом — байт в байт, без пережатия. */
+export async function telegramSendDocument(
+  chatId: string,
+  bytes: Uint8Array,
+  filename: string,
+  caption: string,
+  type = "application/octet-stream"
+): Promise<boolean> {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) return false;
+  const fd = new FormData();
+  fd.set("chat_id", chatId);
+  fd.set("caption", caption);
+  fd.set("parse_mode", "HTML");
+  fd.set("document", new Blob([bytes as BlobPart], { type }), filename);
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${token}/sendDocument`, {
+      method: "POST",
+      body: fd,
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!r.ok) {
+      console.error("telegram document failed", r.status, await r.text().catch(() => ""));
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error("telegram document error", err);
+    return false;
+  }
+}
+
+async function superAdminChats(): Promise<string[]> {
+  const admins = await prisma.user.findMany({
+    where: { isActive: true, telegramChatId: { not: null }, role: { isSuperAdmin: true } },
+    select: { telegramChatId: true },
+  });
+  return admins.map((a) => a.telegramChatId as string);
+}
+
+/** Сообщение всем суперадминам с подключённым телеграмом. */
+export async function tellSuperAdmins(text: string, url?: string) {
+  if (!NOTIFICATIONS_ENABLED) return;
+  const chats = await superAdminChats();
+  await Promise.allSettled(
+    chats.map((c) => telegramSend(c, text, url ? { url, buttonText: "Ochish" } : {}))
+  );
+}
+
+/** Файл всем суперадминам. Возвращает, скольким дошло. */
+export async function sendSuperAdminsDocument(
+  bytes: Uint8Array,
+  filename: string,
+  caption: string
+): Promise<number> {
+  if (!NOTIFICATIONS_ENABLED) return 0;
+  const chats = await superAdminChats();
+  const res = await Promise.allSettled(chats.map((c) => telegramSendDocument(c, bytes, filename, caption)));
+  return res.filter((r) => r.status === "fulfilled" && r.value).length;
+}
+
 // ── Здоровье вебхука ──────────────────────────────────────────────────────
 //
 // Вебхук нужен только для входящих команд — то есть для /start, которым
