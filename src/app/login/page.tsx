@@ -3,7 +3,6 @@
 import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  Button,
   PasswordInput,
   TextInput,
   Title,
@@ -73,7 +72,8 @@ function LoginContent() {
   const router = useRouter();
   const params = useSearchParams();
   const { t } = useI18n();
-  const [loading, setLoading] = useState(false);
+  // idle → busy (кнопка сжимается в круг со спиннером) → ok (зелёная, ✓)
+  const [state, setState] = useState<"idle" | "busy" | "ok">("idle");
 
   const form = useForm({
     initialValues: { login: "", password: "" },
@@ -84,7 +84,7 @@ function LoginContent() {
   });
 
   async function handleSubmit(values: typeof form.values) {
-    setLoading(true);
+    setState("busy");
     try {
       const res = await apiFetch<{ siteOff?: boolean }>("/api/auth/login", {
         method: "POST",
@@ -99,11 +99,13 @@ function LoginContent() {
       // работать пока не с чем — ведём на заглушку с объяснением, а не
       // приветствуем и не бросаем в дашборд, откуда всё равно выкинет.
       if (res?.siteOff) {
+        setState("ok");
         router.replace("/offline");
         router.refresh();
         return;
       }
 
+      setState("ok");
       notifications.show({
         color: "teal",
         title: t("login.welcome"),
@@ -117,7 +119,7 @@ function LoginContent() {
       // Кнопку отпускаем только при ошибке. При успехе она крутится, пока
       // не откроется дашборд: раньше «Kirish» снова становилась активной
       // посреди перехода, и её жали второй раз.
-      setLoading(false);
+      setState("idle");
     }
   }
 
@@ -252,19 +254,26 @@ function LoginContent() {
                 radius="md"
                 {...form.getInputProps("password")}
               />
-              <Button
+              {/* Своя кнопка, а не Mantine: сжатие в круг, спиннер и галочку
+                  рисует CSS (.login-btn в globals.css). Ширина не меняется —
+                  круг вырезается clip-path, вёрстка под кнопкой не прыгает. */}
+              <button
                 type="submit"
-                size="md"
-                fullWidth
-                mt={4}
-                radius="md"
-                loading={loading}
-                variant="gradient"
-                gradient={{ from: "#2f66c9", to: "#22a7e0", deg: 45 }}
-                className="tap"
+                className="login-btn"
+                data-state={state}
+                disabled={state !== "idle"}
+                aria-busy={state === "busy"}
+                style={{ marginTop: 4 }}
               >
-                {t("login.submit")}
-              </Button>
+                <span className="login-btn__label">{t("login.submit")}</span>
+                <span className="login-btn__spin" aria-hidden />
+                <svg className="login-btn__ok" viewBox="0 0 24 24" aria-hidden>
+                  <path d="M5 12.5l4.5 4.5L19 7.5" pathLength={1} />
+                </svg>
+              </button>
+              <span role="status" className="sr-only">
+                {state === "busy" ? t("login.checking") : state === "ok" ? t("login.success") : ""}
+              </span>
             </Stack>
           </form>
 

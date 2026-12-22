@@ -466,6 +466,813 @@ summary {
   }
 }
 
+/* ══ Движение и вид, пакет 2026-12 ═══════════════════════════════════════
+   Те же правила, что и выше: двигаем opacity/transform, кроме пары мелких
+   элементов (clip-path у кнопки входа и мини-графика — они крошечные).
+   «Меньше движения» гасит всё это общим правилом ниже; то, что считается
+   в JS (галерея, камера, задержка кнопки «Принять»), проверяет его само —
+   prefersReducedMotion() в lib/anim.ts. */
+
+/* Цифры одинаковой ширины: числа в таблицах и счётчиках не «прыгают». */
+body {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Только для экранного диктора. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+.pop-in {
+  animation: pop-in 420ms cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
+}
+
+/* Галочка рисуется штрихом. Путь IconCheck ≈ 21,2 — берём 22. Служебный
+   прямоугольник старых версий Tabler (stroke="none") не трогаем. */
+@keyframes check-draw {
+  from {
+    stroke-dashoffset: 22;
+  }
+}
+
+/* ── Списки карточек: встают с наклоном, одна за другой ── */
+@keyframes reveal-card {
+  from {
+    opacity: 0;
+    transform: perspective(900px) translate3d(0, 30px, 0) rotateX(-42deg) scale(0.95);
+  }
+}
+.reveal-card {
+  transform-origin: 50% 0;
+  animation: reveal-card 800ms cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards;
+}
+
+/* ── «Требует внимания»: строки въезжают слева, точки «пульсируют» ── */
+@keyframes reveal-slide {
+  from {
+    opacity: 0;
+    transform: translate3d(-34px, 0, 0);
+  }
+}
+.reveal-slide {
+  animation: reveal-slide 520ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes ping {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.7;
+  }
+  75%,
+  100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+.ping-dot {
+  position: relative;
+}
+.ping-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: currentColor;
+  animation: ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+.ping-dot--fast::after {
+  animation-duration: 1s;
+}
+.count-pop {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: #e8483b;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  animation: pop-in 420ms cubic-bezier(0.2, 1.5, 0.4, 1) 250ms backwards;
+}
+/* срок сдачи — одна «сигнальная» плашка на весь сайт */
+.signal-chip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: #ffe8df;
+  color: #b23a12;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* ── Счётчики главной: мини-график за 14 дней и изменение ── */
+.stat-strip__item--trend {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.stat-strip__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.spark {
+  position: relative;
+  display: block;
+  width: 120px;
+  height: 26px;
+  animation: spark-draw 1.1s cubic-bezier(0.3, 0.7, 0.2, 1) backwards;
+  animation-delay: var(--sd, 0ms);
+}
+.spark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+@keyframes spark-draw {
+  from {
+    clip-path: inset(-4px 100% -4px 0);
+  }
+  to {
+    clip-path: inset(-4px -6px -4px 0);
+  }
+}
+.spark__now {
+  position: absolute;
+  right: -3px;
+  width: 7px;
+  height: 7px;
+  margin-top: -3.5px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #fff;
+  animation: pop-in 380ms cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
+  animation-delay: calc(var(--sd, 0ms) + 900ms);
+}
+.delta-chip {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+.delta-chip--good {
+  background: #e3f6ee;
+  color: #0b8a63;
+}
+.delta-chip--bad {
+  background: #fdecec;
+  color: #c92a2a;
+}
+.delta-chip--neutral {
+  background: var(--mantine-color-gray-1);
+  color: var(--mantine-color-gray-7);
+}
+@media (max-width: 48em) {
+  /* плитки одной высоты, график прижат к низу — даже если плашка
+     изменения ушла на вторую строку под длинной подписью */
+  .stat-strip__item--trend {
+    align-self: stretch;
+  }
+  .stat-strip__head {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .spark {
+    width: 100%;
+    margin-top: auto;
+  }
+}
+
+/* ── Кнопки: отклик на нажатие и «принято» ── */
+.mantine-Button-root {
+  transition: transform 120ms ease, background-color 150ms ease;
+}
+.mantine-Button-root:not(:disabled):not([data-disabled]):not([data-loading]):active {
+  transform: scale(0.96);
+}
+@keyframes btn-ring {
+  from {
+    box-shadow: 0 0 0 0 rgba(12, 166, 120, 0.6);
+  }
+  to {
+    box-shadow: 0 0 0 16px rgba(12, 166, 120, 0);
+  }
+}
+.mantine-Button-root.btn-ok {
+  background: #0ca678 !important;
+  color: #fff !important;
+  border-color: transparent !important;
+  animation: btn-ring 700ms ease-out;
+}
+.btn-ok .mantine-Button-section svg path:not([stroke="none"]) {
+  stroke-dasharray: 22;
+  animation: check-draw 420ms ease-out 80ms backwards;
+}
+@keyframes label-in {
+  from {
+    opacity: 0;
+    transform: translateY(70%);
+  }
+}
+.btn-ok__label {
+  display: inline-block;
+  animation: label-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+/* ── Путь этапов в карточке вагона ──
+   --d — задержка этапа (ставится в WagonDetailClient). */
+@keyframes path-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+.stage-path .mantine-Timeline-item::before {
+  transform-origin: 50% 0;
+  animation: path-grow 520ms cubic-bezier(0.3, 0.7, 0.2, 1) backwards;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes node-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+.stage-node {
+  animation: node-pop 420ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+  animation-delay: calc(var(--d, 0ms) + 80ms);
+}
+.stage-node--done svg path:not([stroke="none"]) {
+  stroke-dasharray: 22;
+  animation: check-draw 420ms ease-out backwards;
+  animation-delay: calc(var(--d, 0ms) + 300ms);
+}
+/* текущий этап «дышит» */
+@keyframes breathe {
+  0% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  70%,
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+.stage-node--now {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+}
+.stage-node--now::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--ti-bg, var(--mantine-primary-color-filled));
+  animation: breathe 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+  animation-delay: calc(var(--d, 0ms) + 500ms);
+}
+
+/* ── Кнопка входа: круг со спиннером → зелёная галочка ──
+   Ширина не меняется (вёрстка под кнопкой не прыгает) — круг вырезается
+   clip-path. Обводку фокуса clip-path бы срезал, поэтому она внутренняя. */
+.login-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(45deg, #2f66c9, #22a7e0);
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  clip-path: inset(0 0 0 0 round 8px);
+  transition: clip-path 450ms cubic-bezier(0.6, 0, 0.3, 1), transform 120ms ease;
+}
+.login-btn > * {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 1;
+}
+.login-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #0ca678;
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+.login-btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.75);
+}
+.login-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+.login-btn:disabled {
+  cursor: default;
+}
+.login-btn[data-state="busy"],
+.login-btn[data-state="ok"] {
+  clip-path: inset(0 calc(50% - 23px) 0 calc(50% - 23px) round 23px);
+}
+.login-btn[data-state="ok"]::after {
+  opacity: 1;
+}
+.login-btn__label {
+  transition: opacity 150ms ease;
+}
+.login-btn:not([data-state="idle"]) .login-btn__label {
+  opacity: 0;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.login-btn__spin {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.login-btn[data-state="busy"] .login-btn__spin {
+  opacity: 1;
+  transition-delay: 250ms;
+  animation: spin 700ms linear infinite;
+}
+.login-btn__ok {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.login-btn__ok path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 420ms ease-out 150ms;
+}
+.login-btn[data-state="ok"] .login-btn__ok path {
+  stroke-dashoffset: 0;
+}
+
+/* ── Меню на телефоне (DashboardShell.tsx) ──
+   Страница поворачивается вправо и уходит вглубь, под ней — тёмное меню.
+   На компьютере всё как было: панель Mantine слева. */
+.m-page {
+  position: relative;
+  z-index: 1;
+  background: #f4f6fb;
+  transform-origin: 0 50%;
+  transition:
+    transform 650ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-radius 650ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 650ms ease;
+}
+.m-page[data-fixed] {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+/* страница стоит на месте — сдвигаем её на прокрутку, с которой открыли меню */
+.m-page[data-fixed] .mantine-AppShell-main {
+  transform: translateY(var(--menu-scroll, 0px));
+}
+.m-page[data-turned] {
+  transform: perspective(1200px) translateX(64%) rotateY(-24deg) scale(0.82);
+  border-radius: 22px;
+  box-shadow: -24px 0 60px rgba(3, 10, 30, 0.45);
+}
+.m-page__shield {
+  position: absolute;
+  inset: 0;
+  z-index: 400;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.m-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  display: flex;
+  flex-direction: column;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 0
+    calc(env(safe-area-inset-bottom, 0px) + 14px) 12px;
+  background: radial-gradient(120% 80% at 0% 0%, #17336b 0%, #0b1f45 55%, #08162f 100%);
+  color: rgba(255, 255, 255, 0.8);
+  visibility: hidden;
+  transition: visibility 0s linear 650ms;
+}
+.m-menu > * {
+  width: calc(64vw - 20px);
+}
+.m-menu[data-shown] {
+  visibility: visible;
+  transition-delay: 0s;
+}
+.m-menu__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 0 14px 4px;
+}
+.m-menu__name {
+  color: #fff;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.m-menu__role {
+  margin-top: 2px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+}
+.m-menu__close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  cursor: pointer;
+}
+.m-menu__list {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 0;
+}
+.m-menu__hl {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(47, 102, 201, 0.5), rgba(34, 167, 224, 0.22));
+  border: 1px solid rgba(120, 170, 240, 0.35);
+  box-shadow: 0 8px 20px rgba(6, 18, 45, 0.5);
+  pointer-events: none;
+  transition:
+    transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.m-menu__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  margin-bottom: 4px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 15px;
+  font-weight: 500;
+}
+.m-menu__item[data-active] {
+  color: #fff;
+  font-weight: 700;
+}
+.m-menu__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  transition: background-color 200ms ease;
+}
+.m-menu__item[data-active] .m-menu__icon {
+  background: linear-gradient(135deg, #2f66c9, #22a7e0);
+}
+.m-menu__label {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+}
+.m-menu__foot {
+  padding: 12px 4px 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.45);
+}
+.m-menu__close:focus-visible,
+.m-menu__item:focus-visible {
+  outline: 2px solid #4dabf7;
+  outline-offset: -2px;
+}
+@keyframes m-item-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-28px, 0, 0);
+  }
+}
+.m-menu[data-open] .m-menu__item {
+  animation: m-item-in 460ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 50ms + 140ms);
+}
+.m-menu[data-open] .m-menu__top,
+.m-menu[data-open] .m-menu__foot {
+  animation: reveal-fade 400ms ease 100ms backwards;
+}
+@media (min-width: 48em) {
+  .m-menu,
+  .m-page__shield {
+    display: none;
+  }
+}
+/* панель Mantine на телефоне больше не выезжает — её заменило меню выше */
+@media (max-width: 47.99em) {
+  .app-navbar {
+    display: none;
+  }
+}
+
+/* ── Уведомления: тёмно-синие, сверху по центру, с полосой времени ──
+   Падение сверху с отскоком даёт сам Mantine (position="top-center",
+   transitionDuration в layout.tsx). Значок слева рисуем из его же цветной
+   полоски ::before: зелёный — галочка, красный — «!», остальные — «i». */
+body .mantine-Notification-root {
+  background: #0b1f45;
+  color: #fff;
+  border-radius: 14px;
+  min-height: 56px;
+  box-shadow: 0 14px 34px rgba(5, 15, 40, 0.35);
+}
+body .mantine-Notification-root:not([data-with-icon]) {
+  padding-inline-start: 50px;
+}
+body .mantine-Notification-root::before {
+  top: calc(50% - 12px);
+  bottom: auto;
+  inset-inline-start: 14px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--notification-color)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 11v6'/%3E%3Cpath d='M12 7v.5'/%3E%3C/svg%3E")
+    center / 16px no-repeat;
+  animation: pop-in 380ms cubic-bezier(0.2, 1.5, 0.4, 1) 160ms backwards;
+}
+body .mantine-Notification-root[style*="-teal-"]::before,
+body .mantine-Notification-root[style*="-green-"]::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+body .mantine-Notification-root[style*="-red-"]::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 6v7'/%3E%3Cpath d='M12 17.5v.5'/%3E%3C/svg%3E");
+}
+/* полоса времени: сколько осталось до закрытия (autoClose = 4000 в layout.tsx).
+   Под курсором Mantine останавливает таймер и потом запускает заново —
+   полоса делает то же: пока наведено, стоит полной, потом идёт сначала. */
+body .mantine-Notification-root::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: #5b8cff;
+  transform-origin: left center;
+  animation: toast-timer 4000ms linear forwards;
+}
+body .mantine-Notification-root:hover::after {
+  animation: none;
+}
+@keyframes toast-timer {
+  to {
+    transform: scaleX(0);
+  }
+}
+body .mantine-Notification-title {
+  color: #fff;
+  font-weight: 700;
+}
+body .mantine-Notification-description {
+  color: #fff;
+  font-weight: 600;
+}
+body .mantine-Notification-title + .mantine-Notification-description {
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 500;
+}
+body .mantine-Notification-closeButton {
+  color: rgba(255, 255, 255, 0.6);
+}
+body .mantine-Notification-closeButton:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+/* ── Загрузка: по силуэту страницы бежит световая волна ──
+   Вместо мигания Mantine. Волна — transform, без перерисовки фона. */
+.mantine-Skeleton-root[data-visible]::before {
+  background: #e2e9f5;
+}
+.mantine-Skeleton-root[data-visible]::after {
+  opacity: 1;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.75) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: skeleton-wave 1.2s linear infinite;
+}
+@keyframes skeleton-wave {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* ── Камера фотоотчёта: видоискатель, вспышка, улёт снимка ── */
+.vf {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+@keyframes vf-corner-in {
+  from {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+.vf-corner {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border: 3px solid rgba(255, 255, 255, 0.9);
+  animation: vf-corner-in 450ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.vf-corner--tl {
+  top: 14px;
+  left: 14px;
+  border-right: 0;
+  border-bottom: 0;
+  border-top-left-radius: 8px;
+}
+.vf-corner--tr {
+  top: 14px;
+  right: 14px;
+  border-left: 0;
+  border-bottom: 0;
+  border-top-right-radius: 8px;
+}
+.vf-corner--bl {
+  bottom: 50px;
+  left: 14px;
+  border-right: 0;
+  border-top: 0;
+  border-bottom-left-radius: 8px;
+}
+.vf-corner--br {
+  bottom: 50px;
+  right: 14px;
+  border-left: 0;
+  border-top: 0;
+  border-bottom-right-radius: 8px;
+}
+/* линия горизонта с кружком в центре */
+.vf-level {
+  position: absolute;
+  top: 50%;
+  left: 22%;
+  right: 22%;
+  height: 1.5px;
+  margin-top: -0.75px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.55) calc(50% - 15px),
+    transparent calc(50% - 15px),
+    transparent calc(50% + 15px),
+    rgba(255, 255, 255, 0.55) calc(50% + 15px)
+  );
+  animation: reveal-fade 500ms ease 200ms backwards;
+}
+.vf-level::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -11px;
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  border-radius: 50%;
+}
+/* полоса штампа — тот же текст, что ляжет на снимок */
+@keyframes vf-stamp-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+.vf-stamp {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 8px 12px;
+  background: rgba(11, 31, 69, 0.74);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: vf-stamp-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) 250ms backwards;
+}
+@keyframes vf-flash {
+  from {
+    opacity: 0.9;
+  }
+}
+.vf-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  animation: vf-flash 380ms ease-out;
+}
+@keyframes shot-pop {
+  from {
+    opacity: 0.4;
+    transform: scale(0.92);
+  }
+}
+.shot-pop {
+  animation: shot-pop 380ms cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
+}
+@keyframes shot-fly {
+  to {
+    opacity: 0;
+    transform: scale(0.12);
+  }
+}
+.shot-fly {
+  transform-origin: 100% 100%;
+  animation: shot-fly 450ms cubic-bezier(0.5, 0, 0.2, 1) forwards;
+}
+.shutter {
+  transition: transform 120ms ease;
+}
+.shutter:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+/* ── Галерея: копия снимка, которая летит из миниатюры в окно и обратно ── */
+.zoom-ghost {
+  position: fixed;
+  z-index: 1000;
+  transform-origin: 0 0;
+  object-fit: contain;
+  background: #000;
+  border-radius: 10px;
+  pointer-events: none;
+  will-change: transform;
+}
+
 /* Системная настройка «меньше движения» — уважаем её глобально, чтобы про
    неё не нужно было помнить в каждом компоненте. */
 @media (prefers-reduced-motion: reduce) {

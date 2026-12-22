@@ -40,7 +40,8 @@ import type {
   MyTask,
   WagonBrief,
 } from "@/lib/api-types";
-import { revealDelay } from "@/lib/anim";
+import { cardDelay, prefersReducedMotion } from "@/lib/anim";
+import { SignLabel } from "@/components/SignLabel";
 import { useVisiblePoll } from "@/lib/use-poll";
 import { Page, PageHeader } from "@/components/Page";
 import { useI18n } from "@/components/I18nProvider";
@@ -84,6 +85,8 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
   const [mine, setMine] = useState<MyStage[]>(initial.mine);
   const [creations, setCreations] = useState<MyCreation[]>(initial.creations);
   const [busy, setBusy] = useState<string | null>(null);
+  // принятый день: кнопка ~0,9 с стоит зелёной с галочкой, потом карточка уходит
+  const [okKey, setOkKey] = useState<string | null>(null);
 
   // отказ в приёмке дня — причина обязательна
   const [rejectTask, setRejectTask] = useState<MyTask | null>(null);
@@ -115,7 +118,13 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
 
   useVisiblePoll(load);
 
-  async function patch(stageId: string, body: StageAction, key: string, okMsg: string) {
+  async function patch(
+    stageId: string,
+    body: StageAction,
+    key: string,
+    okMsg: string,
+    celebrate = false
+  ) {
     setBusy(key);
     try {
       await apiFetch(`/api/wagon-stages/${stageId}`, {
@@ -123,6 +132,10 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
         body: JSON.stringify(body),
       });
       notifications.show({ color: "teal", message: okMsg });
+      if (celebrate) {
+        setOkKey(key);
+        if (!prefersReducedMotion()) await new Promise((r) => setTimeout(r, 900));
+      }
       await load();
       return true;
     } catch (e) {
@@ -130,6 +143,7 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
       return false;
     } finally {
       setBusy(null);
+      setOkKey(null);
     }
   }
 
@@ -139,7 +153,8 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
       task.stageId,
       { action: "signoff", dayIndex: task.dayIndex, decision: "accepted" },
       `${task.stageId}-${task.dayIndex}`,
-      t("wd.signed")
+      t("wd.signed"),
+      true
     );
   }
   // Ошибку отказа показывает само окно (ReasonModal): оно остаётся открытым,
@@ -348,10 +363,10 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
                     withBorder
                     p="md"
                     radius="md"
-                    className="reveal-up"
+                    className="reveal-card"
                     style={{
                       borderLeft: "4px solid var(--mantine-color-steel-6)",
-                      animationDelay: revealDelay(i),
+                      animationDelay: cardDelay(i),
                     }}
                   >
                     {/* вагон + позиция */}
@@ -432,10 +447,18 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
                         size="md"
                         color="teal"
                         leftSection={<IconCheck size={18} />}
-                        loading={busy === `${task.stageId}-${task.dayIndex}`}
-                        onClick={() => accept(task)}
+                        loading={
+                          busy === `${task.stageId}-${task.dayIndex}` &&
+                          okKey !== `${task.stageId}-${task.dayIndex}`
+                        }
+                        className={okKey === `${task.stageId}-${task.dayIndex}` ? "btn-ok" : undefined}
+                        onClick={() => !busy && accept(task)}
                       >
-                        {t("wd.sign")}
+                        <SignLabel
+                          ok={okKey === `${task.stageId}-${task.dayIndex}`}
+                          idle={t("wd.sign")}
+                          done={t("wd.youAccepted")}
+                        />
                       </Button>
                     </Group>
                   </Card>

@@ -117,6 +117,55 @@ export function buildCounts(wagons: WagonLike[]): WagonCounts {
   return c;
 }
 
+// ── Счётчики за последние дни (мини-график под числами главной) ──
+//
+// Отдельной таблицы со снимками по дням нет: прошлое восстанавливаем из
+// отметок времени, которые и так лежат у этапов. Этап на момент t готов,
+// если finishedAt ≤ t; в работе — если начат и ещё не закончен; остановлен —
+// с момента последнего отказа. Отказ, который потом сняли, история не
+// хранит — такие дни покажутся «в работе». Для линии тренда это допустимо,
+// а последняя точка всегда равна текущему числу над графиком.
+export const SERIES_DAYS = 14;
+export type WagonSeries = Record<"done" | "in_progress" | "pending" | "blocked", number[]>;
+
+function stageStatusAt(s: StageLike, created: number, t: number): string {
+  if (s.status === "blocked") {
+    const denied = s.assignments
+      .filter((a) => a.decision === "denied" && a.decidedAt)
+      .map((a) => +new Date(a.decidedAt!));
+    if (denied.length && Math.max(...denied) <= t) return "blocked";
+  }
+  const started = s.startedAt ? +new Date(s.startedAt) : null;
+  const finished = s.finishedAt ? +new Date(s.finishedAt) : null;
+  if (s.status === "done" && finished === null) {
+    // старые записи без времени окончания — считаем готовым с момента начала
+    return (started ?? created) <= t ? "done" : "pending";
+  }
+  if (finished !== null && finished <= t && s.status === "done") return "done";
+  if (started !== null && started <= t) return "in_progress";
+  return "pending";
+}
+
+export function buildSeries(wagons: WagonLike[], now = Date.now()): WagonSeries {
+  const out: WagonSeries = { done: [], in_progress: [], pending: [], blocked: [] };
+  const DAY = 24 * 60 * 60 * 1000;
+  for (let d = SERIES_DAYS - 1; d >= 1; d--) {
+    const t = now - d * DAY;
+    const c = { done: 0, in_progress: 0, pending: 0, blocked: 0 };
+    for (const w of wagons) {
+      const created = +new Date(w.createdAt);
+      if (created > t) continue; // вагона ещё не было
+      const st = w.stages.map((s) => ({ status: stageStatusAt(s, created, t) }));
+      c[computeWagonStatus(st)] += 1;
+    }
+    (Object.keys(c) as (keyof typeof c)[]).forEach((k) => out[k].push(c[k]));
+  }
+  // последняя точка — ровно то, что показано числом
+  const cur = buildCounts(wagons);
+  (Object.keys(out) as (keyof WagonSeries)[]).forEach((k) => out[k].push(cur[k]));
+  return out;
+}
+
 // Что требует вмешательства: остановленные, горящие по сроку, ждущие согласования.
 export function buildAttention(wagons: WagonLike[], now = Date.now()): AttentionItem[] {
   const items: AttentionItem[] = [];

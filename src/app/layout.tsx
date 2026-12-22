@@ -3,6 +3,7 @@ import "@mantine/notifications/styles.css";
 import "./globals.css";
 
 import type { Metadata, Viewport } from "next";
+import { Manrope } from "next/font/google";
 import {
   ColorSchemeScript,
   MantineProvider,
@@ -16,6 +17,16 @@ import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import { PwaResumeGuard } from "@/components/PwaResumeGuard";
 import { getLang } from "@/lib/i18n/server";
 import { siteUrl } from "@/lib/site";
+
+// Шрифт интерфейса. Manrope — с кириллицей и латиницей (oʻ, gʻ), цифры
+// одинаковой ширины (tabular-nums в globals.css) — числа в таблицах и
+// счётчиках не «прыгают». next/font кладёт файлы рядом с сайтом: к Google
+// браузер не ходит, текст сразу виден системным шрифтом (display: swap).
+const manrope = Manrope({
+  subsets: ["latin", "latin-ext", "cyrillic"],
+  variable: "--font-manrope",
+  display: "swap",
+});
 
 // PWA: цвет системной строки в установленном приложении.
 //
@@ -103,7 +114,7 @@ export default async function RootLayout({
 }) {
   const lang = await getLang();
   return (
-    <html lang={lang} {...mantineHtmlProps}>
+    <html lang={lang} {...mantineHtmlProps} className={manrope.variable}>
       <head>
         <ColorSchemeScript defaultColorScheme="light" />
       </head>
@@ -111,7 +122,9 @@ export default async function RootLayout({
         <MantineProvider theme={theme} defaultColorScheme="light">
           <ServiceWorkerRegistrar />
           <PwaResumeGuard />
-          <Notifications position="top-right" />
+          {/* Сверху по центру — там их видно и на телефоне, и на компьютере;
+              больше трёх сразу не копим. Вид — globals.css, .mantine-Notification-* */}
+          <Notifications position="top-center" limit={3} autoClose={4000} transitionDuration={420} />
           <I18nProvider initialLang={lang}>
             <ModalsProvider>{children}</ModalsProvider>
           </I18nProvider>

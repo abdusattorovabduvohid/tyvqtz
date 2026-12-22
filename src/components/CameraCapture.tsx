@@ -11,6 +11,7 @@ import {
   type CaptureTokenResponse,
 } from "@/lib/photo-common";
 import { useI18n } from "./I18nProvider";
+import { prefersReducedMotion } from "@/lib/anim";
 
 // Съёмка фотоотчёта живой камерой страницы.
 //
@@ -77,6 +78,10 @@ export function CameraCapture({
   const [now, setNow] = useState(() => Date.now());
   const [shot, setShot] = useState<Shot | null>(null);
   const [sending, setSending] = useState(false);
+  // вспышка затвора (счётчик — чтобы каждый снимок перезапускал анимацию)
+  // и «улёт» снимка в угол после отправки
+  const [flash, setFlash] = useState(0);
+  const [flying, setFlying] = useState(false);
   // Второе нажатие, пока React ещё не перерисовал кнопку в «загрузку»,
   // раньше уходило вторым запросом — защёлка срабатывает сразу.
   const sendingRef = useRef(false);
@@ -157,6 +162,7 @@ export function CameraCapture({
   async function shoot() {
     const v = videoRef.current;
     if (!v || !v.videoWidth || !permit || expired) return;
+    setFlash((n) => n + 1);
     const at = new Date(Date.now() + permit.offset); // серверное «сейчас»
     const photo = scaled(v, v.videoWidth, v.videoHeight, PHOTO_MAX_SIDE);
     drawStamp(photo, `№ ${wagonNumber} · ${formatDateTimeWeekday(at, lang)} · ${author}`);
@@ -190,16 +196,26 @@ export function CameraCapture({
       fd.set("photo", shot.photo, "photo.jpg");
       fd.set("thumb", shot.thumb, "thumb.jpg");
       await apiFetch("/api/photo-reports", { method: "POST", body: fd });
+      await flyAway();
       onSent();
     } catch (e) {
       // 409 — этот снимок уже принят (первый запрос дошёл, а ответ потерялся
       // в плохой сети). Для человека это успех, а не «ошибка».
-      if (e instanceof RequestError && e.status === 409) onSent();
-      else showError(e);
+      if (e instanceof RequestError && e.status === 409) {
+        await flyAway();
+        onSent();
+      } else showError(e);
     } finally {
       sendingRef.current = false;
       setSending(false);
     }
+  }
+
+  // снимок «улетает» в нижний угол — туда, где он появится в списке
+  async function flyAway() {
+    if (prefersReducedMotion()) return;
+    setFlying(true);
+    await new Promise((r) => setTimeout(r, 460));
   }
 
   const errorText: Record<CamError, string> = {
@@ -246,8 +262,30 @@ export function CameraCapture({
         />
         {shot && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={shot.url} alt="" style={{ display: "block", width: "100%", maxHeight: "65vh", objectFit: "contain" }} />
+          <img
+            src={shot.url}
+            alt=""
+            className={flying ? "shot-fly" : "shot-pop"}
+            style={{ display: "block", width: "100%", maxHeight: "65vh", objectFit: "contain" }}
+          />
         )}
+        {/* видоискатель: уголки рамки, линия горизонта и полоса штампа —
+            ровно тот текст, что ляжет на снимок (globals.css, .vf-*) */}
+        {ready && !shot && !error && (
+          <div className="vf" aria-hidden>
+            <span className="vf-corner vf-corner--tl" />
+            <span className="vf-corner vf-corner--tr" />
+            <span className="vf-corner vf-corner--bl" />
+            <span className="vf-corner vf-corner--br" />
+            <span className="vf-level" />
+            {permit && (
+              <span className="vf-stamp">
+                № {wagonNumber} · {formatDateTimeWeekday(new Date(now + permit.offset), lang)} · {author}
+              </span>
+            )}
+          </div>
+        )}
+        {flash > 0 && <span key={flash} className="vf-flash" aria-hidden />}
         {!ready && !error && (
           <Center pos="absolute" inset={0}>
             <Loader color="white" />
@@ -284,12 +322,14 @@ export function CameraCapture({
         </Group>
       ) : (
         <Group justify="space-between" wrap="nowrap">
-          <Button variant="default" onClick={onCancel} w={110}>
+          {/* miw, а не w: подпись «Bekor qilish» шире 110px в Manrope и резалась */}
+          <Button variant="default" onClick={onCancel} miw={110} px="sm">
             {t("common.cancel")}
           </Button>
           {/* затвор: крупная круглая кнопка, как в приложении камеры */}
           <button
             type="button"
+            className="shutter"
             aria-label={t("photo.shoot")}
             onClick={shoot}
             disabled={!ready || !permit || expired}
@@ -305,7 +345,7 @@ export function CameraCapture({
               flex: "none",
             }}
           />
-          <Box w={110} />
+          <Box miw={110} />
         </Group>
       )}
 

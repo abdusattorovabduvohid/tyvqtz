@@ -23,7 +23,7 @@ import {
   IconCrown,
 } from "@tabler/icons-react";
 import { apiFetch, showError } from "@/lib/client";
-import { revealDelay } from "@/lib/anim";
+import { cardDelay } from "@/lib/anim";
 import { Page, PageHeader } from "@/components/Page";
 import { useCan } from "@/components/UserContext";
 import { useI18n } from "@/components/I18nProvider";
@@ -138,8 +138,8 @@ export function RolesClient({ initialRoles }: { initialRoles: RoleRow[] }) {
             key={r.id}
             p={{ base: "md", sm: "lg" }}
             h="100%"
-            className="reveal-up lift"
-            style={{ animationDelay: revealDelay(i) }}
+            className="reveal-card lift"
+            style={{ animationDelay: cardDelay(i) }}
           >
             {/* длинное имя роли переносится, а меню (⋯) остаётся справа */}
             <Group justify="space-between" mb="md" wrap="nowrap" align="flex-start">

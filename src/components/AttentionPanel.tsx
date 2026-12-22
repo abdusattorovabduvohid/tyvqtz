@@ -8,11 +8,13 @@ import { pickName } from "@/lib/i18n/translations";
 import { revealDelay } from "@/lib/anim";
 import type { AttentionItem } from "@/lib/dashboard";
 
+// ping — «пульс» точки: остановленный бьётся часто, просроченный реже,
+// ждущий согласования стоит спокойно (globals.css, .ping-dot).
 const STYLE = {
-  blocked: { dot: "#dc2626", bg: "#fef2f2", border: "#fecaca" },
-  overdue: { dot: "#c2410c", bg: "#fff7ed", border: "#fdba74" },
-  deadline: { dot: "#ea580c", bg: "#fff7ed", border: "#fed7aa" },
-  creation: { dot: "#d97706", bg: "#fffbeb", border: "#fde68a" },
+  blocked: { dot: "#dc2626", bg: "#fef2f2", border: "#fecaca", ping: "fast" },
+  overdue: { dot: "#c2410c", bg: "#fff7ed", border: "#fdba74", ping: "slow" },
+  deadline: { dot: "#ea580c", bg: "#fff7ed", border: "#fed7aa", ping: "slow" },
+  creation: { dot: "#d97706", bg: "#fffbeb", border: "#fde68a", ping: null },
 } as const;
 
 export function AttentionPanel({ items }: { items: AttentionItem[] }) {
@@ -24,6 +26,7 @@ export function AttentionPanel({ items }: { items: AttentionItem[] }) {
         <Text fw={800} size="15px">
           {t("home.attention")}
         </Text>
+        {items.length > 0 && <span className="count-pop">{items.length}</span>}
       </Group>
       <Text size="xs" c="dimmed" mb="sm">
         {t("home.attention.sub")}
@@ -50,7 +53,7 @@ export function AttentionPanel({ items }: { items: AttentionItem[] }) {
                 key={`${it.kind}-${it.wagon.id}-${it.stage?.number ?? 0}`}
                 component={Link}
                 href={`/dashboard/wagons/${it.wagon.id}`}
-                className="reveal-left nudge-x"
+                className="reveal-slide nudge-x"
                 p={11}
                 style={{
                   display: "flex",
@@ -60,15 +63,17 @@ export function AttentionPanel({ items }: { items: AttentionItem[] }) {
                   background: s.bg,
                   border: `1px solid ${s.border}`,
                   textDecoration: "none",
-                  animationDelay: revealDelay(i),
+                  animationDelay: revealDelay(i, 130, 650),
                 }}
               >
                 <Box
+                  className={s.ping ? `ping-dot ping-dot--${s.ping}` : undefined}
                   style={{
                     width: 8,
                     height: 8,
                     borderRadius: 999,
                     background: s.dot,
+                    color: s.dot,
                     marginTop: 5,
                     flex: "none",
                   }}
@@ -93,12 +98,16 @@ export function AttentionPanel({ items }: { items: AttentionItem[] }) {
                     {it.kind === "overdue" &&
                       t("home.att.stageOverdue", { n: it.stage?.number ?? 0, name: stageName })}
                     {/* 0 — сдавать сегодня, а не «просрочка 0 дней» */}
-                    {it.kind === "deadline" &&
-                      ((it.daysLeft ?? 0) < 0
-                        ? t("home.att.overdueDays", { n: Math.abs(it.daysLeft ?? 0) })
-                        : it.daysLeft === 0
-                          ? t("home.att.dueToday")
-                          : t("home.att.deadline", { n: it.daysLeft ?? 0 }))}
+                    {/* срок — одной «сигнальной» плашкой, чтобы глаз цеплялся сразу */}
+                    {it.kind === "deadline" && (
+                      <span className="signal-chip">
+                        {(it.daysLeft ?? 0) < 0
+                          ? t("home.att.overdueDays", { n: Math.abs(it.daysLeft ?? 0) })
+                          : it.daysLeft === 0
+                            ? t("home.att.dueToday")
+                            : t("home.att.deadline", { n: it.daysLeft ?? 0 })}
+                      </span>
+                    )}
                     {it.kind === "creation" && t("home.att.creation")}
                   </Text>
                 </div>

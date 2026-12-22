@@ -13,7 +13,7 @@ import {
 import { useI18n } from "./I18nProvider";
 import { pickName } from "@/lib/i18n/translations";
 import { formatDateTime, formatDate } from "@/lib/format";
-import { revealDelay } from "@/lib/anim";
+import { cardDelay } from "@/lib/anim";
 
 // Обязательное название — узбекское: русское в форме необязательно и часто
 // пустое. Раньше здесь стояло наоборот, но данные из базы никто не сверял
@@ -141,7 +141,7 @@ export function WagonCard({
 
   return (
     <Box
-      className="reveal-up lift"
+      className="reveal-card lift"
       style={{
         background: "#fff",
         borderRadius: 18,
@@ -151,7 +151,7 @@ export function WagonCard({
         height: "100%",
         display: "flex",
         flexDirection: "column",
-        animationDelay: revealDelay(index),
+        animationDelay: cardDelay(index),
       }}
     >
       {/* ── Шапка: имя вагона на тёмном ── */}

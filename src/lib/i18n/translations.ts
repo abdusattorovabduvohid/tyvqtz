@@ -62,6 +62,7 @@ const ru: Dict = {
   "shell.myStages": "Мои этапы",
   "shell.logout": "Выйти",
   "shell.menu": "Меню",
+  "shell.closeMenu": "Закрыть меню",
   "shell.loggedOut": "Вы вышли из системы",
   "shell.copyright": "© 2026 · АО ''Ташкентский завод по строительству и ремонту пассажирских вагонов''",
 
@@ -155,6 +156,7 @@ const ru: Dict = {
   "login.password": "Пароль",
   "login.passwordPlaceholder": "Ваш пароль",
   "login.submit": "Войти",
+  "login.checking": "Проверяем…",
   "login.welcome": "Добро пожаловать",
   "login.success": "Вход выполнен успешно",
   "login.error": "Ошибка входа",
@@ -167,6 +169,7 @@ const ru: Dict = {
   "home.ws.in_progress": "в работе",
   "home.ws.pending": "ожидают",
   "home.ws.blocked": "остановлено",
+  "home.ws.trend": "14 дней назад — {from}, сейчас — {to}",
 
   // главная — требует внимания
   "home.attention": "Требует внимания",
@@ -791,6 +794,7 @@ const uz: Dict = {
   "shell.myStages": "Mening bosqichlarim",
   "shell.logout": "Chiqish",
   "shell.menu": "Menyu",
+  "shell.closeMenu": "Menyuni yopish",
   "shell.loggedOut": "Tizimdan chiqdingiz",
   "shell.copyright": "© 2026 · ''Toshkent yo'lovchi vagonlarini qurish va ta'mirlash zavodi'' AJ ",
 
@@ -880,6 +884,7 @@ const uz: Dict = {
   "login.password": "Parol",
   "login.passwordPlaceholder": "Parolingiz",
   "login.submit": "Kirish",
+  "login.checking": "Tekshirilmoqda…",
   "login.welcome": "Xush kelibsiz",
   "login.success": "Tizimga muvaffaqiyatli kirdingiz",
   "login.error": "Kirishda xatolik",
@@ -891,6 +896,7 @@ const uz: Dict = {
   "home.ws.in_progress": "jarayonda",
   "home.ws.pending": "kutilmoqda",
   "home.ws.blocked": "to‘xtatilgan",
+  "home.ws.trend": "14 kun oldin — {from}, hozir — {to}",
 
   // bosh sahifa — diqqat talab qiladi
   "home.attention": "Diqqat talab qiladi",

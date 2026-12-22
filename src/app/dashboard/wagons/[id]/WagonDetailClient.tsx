@@ -44,7 +44,9 @@ import {
 } from "@tabler/icons-react";
 import { apiFetch, showError, showLoadError, errorText } from "@/lib/client";
 import { ReasonModal } from "@/components/ReasonModal";
+import { SignLabel } from "@/components/SignLabel";
 import { useVisiblePoll } from "@/lib/use-poll";
+import { revealDelay, prefersReducedMotion } from "@/lib/anim";
 import type { StageAction, CreationAction } from "@/lib/api-schemas";
 import { Page } from "@/components/Page";
 import { useUser, useCan } from "@/components/UserContext";
@@ -99,6 +101,10 @@ export function WagonDetailClient({
 
   const [wagon, setWagon] = useState<WagonDetail | null>(initial.wagon);
   const [busy, setBusy] = useState<string | null>(null);
+  // «Принять» после ответа сервера ещё ~0,9 с стоит зелёной с галочкой —
+  // человек видит, что подпись легла, а не что кнопка просто пропала
+  const [okKey, setOkKey] = useState<string | null>(null);
+  const [justSigned, setJustSigned] = useState<string | null>(null);
   const clockOffset = useRef(initial.serverNow - Date.now());
 
   // отказ (создание вагона)
@@ -128,7 +134,13 @@ export function WagonDetailClient({
 
   useVisiblePoll(load);
 
-  async function patch(stageId: string, body: StageAction, key: string, okMsg: string) {
+  async function patch(
+    stageId: string,
+    body: StageAction,
+    key: string,
+    okMsg: string,
+    celebrate = false
+  ) {
     setBusy(key);
     try {
       await apiFetch(`/api/wagon-stages/${stageId}`, {
@@ -136,6 +148,11 @@ export function WagonDetailClient({
         body: JSON.stringify(body),
       });
       notifications.show({ color: "teal", message: okMsg });
+      if (celebrate) {
+        setOkKey(key);
+        setJustSigned(key);
+        if (!prefersReducedMotion()) await new Promise((r) => setTimeout(r, 900));
+      }
       await load();
       return true;
     } catch (e) {
@@ -143,6 +160,7 @@ export function WagonDetailClient({
       return false;
     } finally {
       setBusy(null);
+      setOkKey(null);
     }
   }
 
@@ -246,7 +264,8 @@ export function WagonDetailClient({
         ? t("wd.rejected")
         : decision === "none"
           ? t("wd.unsigned")
-          : t("wd.signed")
+          : t("wd.signed"),
+      decision === "accepted"
     );
   }
 
@@ -646,13 +665,17 @@ export function WagonDetailClient({
             </Group>
           </UnstyledButton>
         )}
+        {/* путь этапов: линия прорисовывается сверху вниз, узлы появляются
+            по очереди, у готовых рисуется галочка, текущий «дышит»
+            (globals.css, .stage-path) */}
         <Timeline
           active={timelineActive}
           bulletSize={28}
           lineWidth={2}
           color="steel"
+          className="stage-path"
         >
-          {shown.map((s) => {
+          {shown.map((s, shownIdx) => {
             const stageIdx = wagon.stages.indexOf(s);
             const statusColor = STATUS_COLOR[s.status];
             const plan = stagePlan[stageIdx];
@@ -682,8 +705,16 @@ export function WagonDetailClient({
             return (
               <Timeline.Item
                 key={s.id}
+                style={{ "--d": revealDelay(shownIdx, 90, 900) } as React.CSSProperties}
                 bullet={
                   <ThemeIcon
+                    className={`stage-node${
+                      s.status === "done"
+                        ? " stage-node--done"
+                        : s.status === "in_progress" && !s.locked
+                          ? " stage-node--now"
+                          : ""
+                    }`}
                     radius="xl"
                     size={36}
                     color={s.locked ? "gray" : statusColor}
@@ -701,7 +732,13 @@ export function WagonDetailClient({
                   </ThemeIcon>
                 }
               >
-                <Card withBorder p={{ base: "sm", sm: "md" }} radius="md" className="reveal-right">
+                <Card
+                  withBorder
+                  p={{ base: "sm", sm: "md" }}
+                  radius="md"
+                  className="reveal-right"
+                  style={{ animationDelay: "var(--d)" }}
+                >
                   {/* Шапка позиции */}
                   <Group justify="space-between" wrap="wrap" gap="xs" mb={10} align="center">
                     <Group gap="xs" style={{ minWidth: 0 }}>
@@ -880,6 +917,7 @@ export function WagonDetailClient({
                                     .every((x) => acceptedBy(day.index, x.id));
                                   const canActNow = canSign && isMe && active && myTurn;
                                   const busyKey = busy === `${s.id}-${day.index}`;
+                                  const okNow = okKey === `${s.id}-${day.index}`;
                                   return (
                                     // Кнопки «Принять / Отказать» на узком экране уходят
                                     // строкой ниже, а не сжимают роль и ФИО до «…».
@@ -937,6 +975,9 @@ export function WagonDetailClient({
                                               variant="light"
                                               size="lg"
                                               radius="sm"
+                                              className={
+                                                justSigned === `${s.id}-${day.index}` ? "pop-in" : undefined
+                                              }
                                               leftSection={<IconCheck size={14} />}
                                             >
                                               {t("wd.youAccepted")}
@@ -961,14 +1002,15 @@ export function WagonDetailClient({
                                         canActNow ? (
                                           <Button
                                             size="md"
-                                            variant="light"
+                                            variant={okNow ? "filled" : "light"}
                                             color="teal"
                                             leftSection={<IconCheck size={18} />}
-                                            loading={busyKey}
+                                            loading={busyKey && !okNow}
+                                            className={okNow ? "btn-ok" : undefined}
                                             style={{ flex: "1 1 100%" }}
-                                            onClick={() => signOff(s.id, day.index, "accepted")}
+                                            onClick={() => !busy && signOff(s.id, day.index, "accepted")}
                                           >
-                                            {t("wd.sign")}
+                                            <SignLabel ok={okNow} idle={t("wd.sign")} done={t("wd.youAccepted")} />
                                           </Button>
                                         ) : (
                                           <ThemeIcon color="red" variant="light" radius="xl" size={26}>
@@ -983,10 +1025,11 @@ export function WagonDetailClient({
                                             size="md"
                                             color="teal"
                                             leftSection={<IconCheck size={18} />}
-                                            loading={busyKey}
-                                            onClick={() => signOff(s.id, day.index, "accepted")}
+                                            loading={busyKey && !okNow}
+                                            className={okNow ? "btn-ok" : undefined}
+                                            onClick={() => !busy && signOff(s.id, day.index, "accepted")}
                                           >
-                                            {t("wd.sign")}
+                                            <SignLabel ok={okNow} idle={t("wd.sign")} done={t("wd.youAccepted")} />
                                           </Button>
                                           <Button
                                             size="md"

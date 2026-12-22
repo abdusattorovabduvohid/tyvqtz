@@ -36,9 +36,12 @@ export const theme = createTheme({
   primaryShade: { light: 6, dark: 7 },
   colors: { steel, navy },
   defaultRadius: "md",
+  // Manrope подключён в layout.tsx (next/font) и лежит в переменной
   fontFamily:
-    "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+    "var(--font-manrope), -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
   headings: {
+    fontFamily:
+      "var(--font-manrope), -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
     fontWeight: "800",
   },
   shadows: {

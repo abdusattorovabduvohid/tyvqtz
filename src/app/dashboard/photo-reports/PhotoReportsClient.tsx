@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ActionIcon,
@@ -60,6 +60,108 @@ import {
 import { Page, PageHeader } from "@/components/Page";
 import { CameraCapture } from "@/components/CameraCapture";
 import { useI18n } from "@/components/I18nProvider";
+import { cardDelay, prefersReducedMotion } from "@/lib/anim";
+
+// ── Снимок открывается «из своего места» ───────────────────────────────
+// Миниатюра вырастает в большой снимок и при закрытии возвращается туда
+// же. Летит не сам снимок в окне, а его копия поверх всего (.zoom-ghost):
+// окно Mantine в это время спокойно проявляется, его вёрстку не трогаем.
+type Zoom = { thumb: HTMLImageElement | null; aspect: number };
+
+// где внутри рамки 4:3 реально нарисован снимок (object-fit: contain)
+function containRect(box: DOMRect, aspect: number): DOMRect {
+  if (box.width / box.height > aspect) {
+    const w = box.height * aspect;
+    return new DOMRect(box.left + (box.width - w) / 2, box.top, w, box.height);
+  }
+  const h = box.width / aspect;
+  return new DOMRect(box.left, box.top + (box.height - h) / 2, box.width, h);
+}
+
+function flyGhost(src: string, from: DOMRect, to: DOMRect, ms: number, easing: string): Promise<void> {
+  const g = document.createElement("img");
+  g.src = src;
+  g.alt = "";
+  g.className = "zoom-ghost";
+  Object.assign(g.style, {
+    left: `${to.left}px`,
+    top: `${to.top}px`,
+    width: `${to.width}px`,
+    height: `${to.height}px`,
+  });
+  document.body.appendChild(g);
+  const k = from.width / to.width;
+  const anim = g.animate(
+    [
+      { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${k})` },
+      { transform: "none" },
+    ],
+    { duration: ms, easing }
+  );
+  return anim.finished.then(
+    () => g.remove(),
+    () => g.remove()
+  );
+}
+
+function ZoomPhoto({
+  r,
+  zoom,
+  boxRef,
+}: {
+  r: PhotoReportDTO;
+  zoom: Zoom | null;
+  boxRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  const aspect = zoom?.aspect ?? 4 / 3;
+  const [landed, setLanded] = useState(false);
+
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const thumb = zoom?.thumb;
+    if (!box || !thumb?.isConnected || !r.thumbUrl || prefersReducedMotion()) {
+      setLanded(true);
+      return;
+    }
+    setLanded(false);
+    let alive = true;
+    // кадр ждём, чтобы окно успело встать на место (блокировка прокрутки
+    // убирает полосу прокрутки и сдвигает вёрстку)
+    const id = requestAnimationFrame(() => {
+      const from = containRect(thumb.getBoundingClientRect(), aspect);
+      flyGhost(r.thumbUrl!, from, box.getBoundingClientRect(), 480, "cubic-bezier(.2,.8,.2,1)").then(
+        () => alive && setLanded(true)
+      );
+    });
+    return () => {
+      alive = false;
+      cancelAnimationFrame(id);
+    };
+  }, [boxRef, zoom, r.thumbUrl, aspect]);
+
+  return (
+    <div
+      ref={boxRef}
+      style={{
+        aspectRatio: aspect,
+        width: `min(100%, calc(70vh * ${aspect}))`,
+        margin: "0 auto",
+        borderRadius: 10,
+        overflow: "hidden",
+        // пока грузится полный снимок, видна уже загруженная миниатюра
+        background: r.thumbUrl ? `#000 url("${r.thumbUrl}") center / contain no-repeat` : "#000",
+        visibility: landed ? "visible" : "hidden",
+      }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={r.photoUrl!}
+        alt={`№ ${r.wagonNumber}`}
+        style={{ display: "block", width: "100%", height: "100%", objectFit: "contain" }}
+      />
+    </div>
+  );
+}
 
 export type PhotoTab = "new" | "mine" | "wait" | "all";
 
@@ -107,6 +209,36 @@ export function PhotoReportsClient({
   const [rejectFor, setRejectFor] = useState<PhotoReportDTO | null>(null);
   const [reason, setReason] = useState("");
   const [big, setBig] = useState<PhotoReportDTO | null>(null);
+  // окно открыто отдельно от big: при закрытии снимок ещё нужен, пока окно
+  // гаснет и копия летит обратно в миниатюру
+  const [bigOpen, setBigOpen] = useState(false);
+  const [zoom, setZoom] = useState<Zoom | null>(null);
+  const zoomBoxRef = useRef<HTMLDivElement>(null);
+
+  function openBig(r: PhotoReportDTO, thumb: HTMLImageElement | null) {
+    if (r.photoUrl) new Image().src = r.photoUrl; // полный снимок — грузим, пока летит копия
+    const aspect = thumb?.naturalWidth ? thumb.naturalWidth / thumb.naturalHeight : 4 / 3;
+    zoomBoxRef.current?.style.removeProperty("visibility"); // окно ещё гасло после прошлого закрытия
+    setZoom({ thumb, aspect });
+    setBig(r);
+    setBigOpen(true);
+  }
+  function closeBig() {
+    const box = zoomBoxRef.current;
+    const thumb = zoom?.thumb;
+    if (big?.thumbUrl && box && zoom && thumb?.isConnected && !prefersReducedMotion()) {
+      const from = box.getBoundingClientRect();
+      box.style.visibility = "hidden";
+      flyGhost(
+        big.thumbUrl,
+        from,
+        containRect(thumb.getBoundingClientRect(), zoom.aspect),
+        380,
+        "cubic-bezier(.5,0,.2,1)"
+      );
+    }
+    setBigOpen(false);
+  }
   // подпись — только после того, как снимок открыт целиком: по миниатюре
   // 320px не разглядеть, что именно сфотографировано
   const [signFor, setSignFor] = useState<PhotoReportDTO | null>(null);
@@ -316,13 +448,14 @@ export function PhotoReportsClient({
             </Card>
           ) : (
             <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="lg">
-              {reports.map((r) => (
+              {reports.map((r, i) => (
                 <ReportCard
                   key={r.id}
                   r={r}
+                  index={i}
                   busy={busy === r.id}
                   canDelete={caps.del}
-                  onOpen={() => setBig(r)}
+                  onOpen={(thumb) => openBig(r, thumb)}
                   onSign={() => setSignFor(r)}
                   onReject={() => {
                     setRejectFor(r);
@@ -413,15 +546,16 @@ export function PhotoReportsClient({
 
       {/* Снимок целиком */}
       <Modal
-        opened={!!big}
-        onClose={() => setBig(null)}
+        opened={bigOpen}
+        onClose={closeBig}
         size="xl"
         title={big ? `№ ${big.wagonNumber}` : ""}
         radius="md"
+        // без «pop»: окно не должно само масштабироваться — снимок уже летит
+        transitionProps={{ transition: "fade", duration: 220 }}
       >
         {big?.photoUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={big.photoUrl} alt={`№ ${big.wagonNumber}`} style={{ display: "block", width: "100%", borderRadius: 10 }} />
+          <ZoomPhoto key={big.id} r={big} zoom={zoom} boxRef={zoomBoxRef} />
         ) : (
           <Text c="dimmed">{big?.removed ? t("photo.removed") : t("photo.noImage")}</Text>
         )}
@@ -512,6 +646,7 @@ function StepMark({ kind }: { kind: "photo" | "ok" | "no" | "wait" | "idle" }) {
 
 function ReportCard({
   r,
+  index,
   busy,
   canDelete,
   onOpen,
@@ -520,9 +655,10 @@ function ReportCard({
   onDelete,
 }: {
   r: PhotoReportDTO;
+  index: number;
   busy: boolean;
   canDelete: boolean;
-  onOpen: () => void;
+  onOpen: (thumb: HTMLImageElement | null) => void;
   onSign: () => void;
   onReject: () => void;
   onDelete: () => void;
@@ -558,13 +694,23 @@ function ReportCard({
     }),
   ];
   const rejected = r.signs.find((s) => s.decision === "rejected");
+  const thumbRef = useRef<HTMLImageElement>(null);
 
   return (
-    <Card p={0} style={{ overflow: "hidden", display: "flex", flexDirection: "column" }}>
+    <Card
+      p={0}
+      className="reveal-card"
+      style={{ overflow: "hidden", display: "flex", flexDirection: "column", animationDelay: cardDelay(index) }}
+    >
       {r.thumbUrl ? (
-        <UnstyledButton onClick={onOpen} aria-label={`№ ${r.wagonNumber}`} style={{ display: "block", background: "#000" }}>
+        <UnstyledButton
+          onClick={() => onOpen(thumbRef.current)}
+          aria-label={`№ ${r.wagonNumber}`}
+          style={{ display: "block", background: "#000" }}
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
+            ref={thumbRef}
             src={r.thumbUrl}
             alt=""
             loading="lazy"

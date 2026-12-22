@@ -12,6 +12,7 @@ import { PendingBanner } from "@/components/PendingBanner";
 import { pendingCounts } from "@/lib/pending";
 import {
   buildCounts,
+  buildSeries,
   buildAttention,
   buildActivity,
   buildActiveWagons,
@@ -82,7 +83,7 @@ export default async function DashboardHome() {
   return (
     <Page>
       <PendingBanner counts={pending} />
-      <WagonStats counts={buildCounts(wagons)} />
+      <WagonStats counts={buildCounts(wagons)} series={buildSeries(wagons)} />
 
       <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md" mb="md">
         <AttentionPanel items={buildAttention(wagons)} />

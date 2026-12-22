@@ -23,7 +23,9 @@ export function PageHeader({
     // wrap — на телефоне кнопка уходит под заголовок, а не режется
     <Group justify="space-between" align="flex-end" mb="lg" gap="sm">
       <Stack gap={2} style={{ flex: "1 1 200px", minWidth: 0 }}>
-        <Title order={2}>{title}</Title>
+        <Title order={2} c="steel.9">
+          {title}
+        </Title>
         {subtitle && (
           <Text c="dimmed" size="sm">
             {subtitle}

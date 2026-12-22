@@ -7,7 +7,10 @@ import { apiFetch, getNet, subscribeNet } from "@/lib/client";
 import { useI18n } from "./I18nProvider";
 
 const PING_MS = 15_000;
-const SERVER: () => ReturnType<typeof getNet> = () => ({ offline: false, since: null });
+// Снимок для сервера — один и тот же объект: React сравнивает снимки по
+// ссылке, и новый объект на каждый вызов давал предупреждение о цикле.
+const SERVER_NET: ReturnType<typeof getNet> = { offline: false, since: null };
+const SERVER = () => SERVER_NET;
 
 // Плашка «нет интернета» над содержимым страницы.
 //

@@ -30,7 +30,7 @@ import { useCan } from "@/components/UserContext";
 import { useI18n } from "@/components/I18nProvider";
 import { useGuardedClose } from "@/components/useGuardedClose";
 import { pickName, type Lang } from "@/lib/i18n/translations";
-import { revealDelay } from "@/lib/anim";
+import { revealDelay, cardDelay } from "@/lib/anim";
 
 import type { WagonTypeRow as WagonType } from "@/lib/wagon-types-list";
 
@@ -228,9 +228,9 @@ export function WagonTypesClient({
             {rows.map(({ wt, n, share }, i) => (
               <Box
                 key={wt.id}
-                className="reveal-up"
+                className="reveal-card"
                 style={{
-                  animationDelay: revealDelay(i),
+                  animationDelay: cardDelay(i),
                   background: "#fff",
                   border: "1px solid #e6eaf2",
                   borderRadius: 16,
