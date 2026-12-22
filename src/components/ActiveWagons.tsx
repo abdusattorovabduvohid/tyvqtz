@@ -1,8 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { Card, Text, Box, Badge, Center, Stack, ThemeIcon, Group } from "@mantine/core";
-import { IconBox } from "@tabler/icons-react";
+import { Card, Text, Box, Badge, Center, Stack, ThemeIcon, Group, UnstyledButton } from "@mantine/core";
+import { IconBox, IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { useI18n } from "./I18nProvider";
 import { pickName } from "@/lib/i18n/translations";
 import { revealDelay } from "@/lib/anim";
@@ -23,6 +24,12 @@ const BADGE: Record<string, string> = {
 
 export function ActiveWagons({ rows }: { rows: ActiveWagonRow[] }) {
   const { t, lang } = useI18n();
+  // Готовые вагоны копятся и отодвигали вниз те, что ещё в работе. Держим
+  // их свёрнутыми — одной строкой «Готово (n)».
+  const [showDone, setShowDone] = useState(false);
+  const isDone = (r: ActiveWagonRow) => r.status === "done" && !r.creationPending;
+  const doneCount = rows.filter(isDone).length;
+  const shown = showDone ? rows : rows.filter((r) => !isDone(r));
 
   return (
     <Card p={{ base: "md", sm: "lg" }}>
@@ -45,8 +52,9 @@ export function ActiveWagons({ rows }: { rows: ActiveWagonRow[] }) {
           </Stack>
         </Center>
       ) : (
+        <>
         <Stack gap={0}>
-          {rows.map((r, i) => {
+          {shown.map((r, i) => {
             const pct = r.total ? (r.done / r.total) * 100 : 0;
             return (
               <Box
@@ -59,7 +67,7 @@ export function ActiveWagons({ rows }: { rows: ActiveWagonRow[] }) {
                   textDecoration: "none",
                   animationDelay: revealDelay(i),
                   borderBottom:
-                    i < rows.length - 1 ? "1px solid var(--mantine-color-gray-1)" : undefined,
+                    i < shown.length - 1 ? "1px solid var(--mantine-color-gray-1)" : undefined,
                 }}
               >
                 {/* без жёстких ширин: на телефоне статус встаёт рядом с именем,
@@ -68,7 +76,7 @@ export function ActiveWagons({ rows }: { rows: ActiveWagonRow[] }) {
                   <Text fw={700} size="13.5px" c="#14264f" truncate>
                     {pickName(r.wagon, lang)}
                   </Text>
-                  <Text size="11px" c="dimmed" truncate>
+                  <Text size="12px" c="#5b6478" truncate>
                     №{r.wagon.number} · {pickName(r.type, lang)}
                   </Text>
                 </div>
@@ -93,7 +101,7 @@ export function ActiveWagons({ rows }: { rows: ActiveWagonRow[] }) {
                       }}
                     />
                   </Box>
-                  <Text size="11px" c="dimmed" mt={5} truncate>
+                  <Text size="12px" c="#5b6478" mt={5} truncate>
                     {t("home.active.progress", { done: r.done, total: r.total })}
                     {r.creationPending
                       ? ` · ${t("home.active.creationPending")}`
@@ -121,6 +129,27 @@ export function ActiveWagons({ rows }: { rows: ActiveWagonRow[] }) {
             );
           })}
         </Stack>
+        {doneCount > 0 && (
+          <UnstyledButton
+            onClick={() => setShowDone((v) => !v)}
+            aria-expanded={showDone}
+            mt={4}
+            style={{ minHeight: 44, display: "flex", alignItems: "center", gap: 8 }}
+          >
+            {showDone ? (
+              <IconChevronDown size={16} color="var(--mantine-color-gray-7)" />
+            ) : (
+              <IconChevronRight size={16} color="var(--mantine-color-gray-7)" />
+            )}
+            <Text size="sm" fw={600} c="#5b6478">
+              {t("home.active.doneToggle", { n: doneCount })}
+            </Text>
+            <Text size="sm" fw={700} c="steel.7">
+              {showDone ? t("my.hide") : t("my.show")}
+            </Text>
+          </UnstyledButton>
+        )}
+        </>
       )}
     </Card>
   );

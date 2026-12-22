@@ -30,7 +30,7 @@ import {
   IconLogout,
   IconUsers,
 } from "@tabler/icons-react";
-import { apiFetch, showError } from "@/lib/client";
+import { apiFetch, showError, showLoadError } from "@/lib/client";
 import { useI18n } from "@/components/I18nProvider";
 
 type PresenceState = "online" | "idle" | "offline";
@@ -185,7 +185,7 @@ export function ControlPanel({ meId }: { meId: string }) {
     try {
       setData(await apiFetch<ControlData>("/api/control"));
     } catch (e) {
-      showError(e);
+      showLoadError(e); // фоновый опрос: без всплывашки каждые N секунд
     }
   }, []);
 

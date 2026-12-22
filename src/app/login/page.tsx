@@ -114,7 +114,9 @@ function LoginContent() {
       router.refresh();
     } catch (e) {
       showError(e, t("login.error"));
-    } finally {
+      // Кнопку отпускаем только при ошибке. При успехе она крутится, пока
+      // не откроется дашборд: раньше «Kirish» снова становилась активной
+      // посреди перехода, и её жали второй раз.
       setLoading(false);
     }
   }

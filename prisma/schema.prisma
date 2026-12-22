@@ -162,7 +162,7 @@ model WagonCreationApproval {
   wagonId   String
   wagon     Wagon     @relation(fields: [wagonId], references: [id], onDelete: Cascade)
   userId    String
-  user      User      @relation("WagonCreationApprover", fields: [userId], references: [id], onDelete: Cascade)
+  user      User      @relation("WagonCreationApprover", fields: [userId], references: [id], onDelete: Restrict)
   order     Int       @default(0)
   decision  String    @default("pending") // pending | approved | denied
   comment   String?
@@ -211,7 +211,7 @@ model WagonStageDaySignoff {
   wagonStage   WagonStage @relation(fields: [wagonStageId], references: [id], onDelete: Cascade)
   dayIndex     Int // номер рабочего дня внутри позиции, с 1
   userId       String
-  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Restrict)
   // accepted — принял работу дня; rejected — не принял, тогда нужен comment
   decision     String     @default("accepted")
   comment      String?
@@ -244,7 +244,7 @@ model WagonStageAssignment {
   wagonStageId String
   wagonStage   WagonStage @relation(fields: [wagonStageId], references: [id], onDelete: Cascade)
   userId       String
-  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   // порядковый номер ответственного в вагоне (для отображения и drag&drop)
   order Int @default(0)
@@ -477,7 +477,7 @@ model PhotoReport {
   // может и не быть — раздел намеренно от вагонов не зависит
   wagonNumber String
   userId      String // кто снял
-  user        User     @relation("PhotoReportAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  user        User     @relation("PhotoReportAuthor", fields: [userId], references: [id], onDelete: Restrict)
   // пути в бакете; null — снимок перенесён только в телеграм-архив
   photoPath   String?
   thumbPath   String?
@@ -516,7 +516,7 @@ model PhotoReportSign {
   report   PhotoReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
   step     String // master | otk
   userId   String
-  user     User        @relation("PhotoReportSigner", fields: [userId], references: [id], onDelete: Cascade)
+  user     User        @relation("PhotoReportSigner", fields: [userId], references: [id], onDelete: Restrict)
   decision String // accepted | rejected
   comment  String? // причина отказа
   ip       String?

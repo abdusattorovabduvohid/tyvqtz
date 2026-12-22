@@ -28,6 +28,7 @@ import { apiFetch, showError } from "@/lib/client";
 import { Page, PageHeader } from "@/components/Page";
 import { useCan } from "@/components/UserContext";
 import { useI18n } from "@/components/I18nProvider";
+import { useGuardedClose } from "@/components/useGuardedClose";
 import { pickName, type Lang } from "@/lib/i18n/translations";
 import { revealDelay } from "@/lib/anim";
 
@@ -118,6 +119,14 @@ export function WagonTypesClient({
       }));
     return { rows, total, empty };
   }, [types]);
+
+  // Набрали название и случайно нажали крестик — сначала спросим.
+  const closeForm = useGuardedClose(
+    () =>
+      nameUz.trim() !== (editing?.nameUz ?? "").trim() ||
+      nameRu.trim() !== (editing?.nameRu ?? "").trim(),
+    () => setModalOpen(false)
+  );
 
   function openCreate() {
     setEditing(null);
@@ -328,7 +337,8 @@ export function WagonTypesClient({
 
       <Modal
         opened={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={closeForm}
+        closeOnClickOutside={false}
         title={editing ? t("wtypes.modalEdit") : t("wtypes.modalNew")}
       >
         <Stack>
@@ -348,7 +358,7 @@ export function WagonTypesClient({
             onKeyDown={(e) => e.key === "Enter" && save()}
           />
           <Group justify="flex-end">
-            <Button variant="default" onClick={() => setModalOpen(false)}>
+            <Button variant="default" onClick={closeForm}>
               {t("common.cancel")}
             </Button>
             <Button onClick={save} loading={saving}>

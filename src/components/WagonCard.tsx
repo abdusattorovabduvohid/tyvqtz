@@ -112,7 +112,7 @@ function DecisionMark({ decision }: { decision: "pending" | "approved" | "denied
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <Text size="11px" fw={600} c="#8a93a8" style={{ letterSpacing: 0.4 }}>
+      <Text size="13px" fw={600} c="#5b6478">
         {label}
       </Text>
       <Text size="14px" fw={700} mt={3} c="#0f1e3d">
@@ -213,24 +213,24 @@ export function WagonCard({
           <div>
             <Text fw={800} size="30px" lh={1} c="#0f1e3d" style={{ letterSpacing: -0.8 }}>
               {w.progress.done}
-              <Text span size="17px" c="#b9c2d4">
+              <Text span size="17px" c="#7c869c">
                 {" "}
                 / {w.progress.total}
               </Text>
             </Text>
-            <Text size="11px" fw={600} c="#8a93a8" mt={5}>
+            <Text size="13px" fw={600} c="#5b6478" mt={5}>
               {t("wagons.card.stages")}
             </Text>
           </div>
           <div style={{ textAlign: "right" }}>
             <Text fw={800} size="22px" lh={1} c="#5b6b8c" style={{ letterSpacing: -0.4 }}>
               {w.days.done}
-              <Text span size="14px" c="#b9c2d4">
+              <Text span size="14px" c="#7c869c">
                 {" "}
                 / {w.days.total}
               </Text>
             </Text>
-            <Text size="11px" fw={600} c="#8a93a8" mt={5}>
+            <Text size="13px" fw={600} c="#5b6478" mt={5}>
               {t("wagons.card.days")}
             </Text>
           </div>
@@ -255,21 +255,21 @@ export function WagonCard({
             <Group gap={6} mt={7} wrap="wrap">
               {!!w.current.workerCount && (
                 <Box px={8} py={2} style={{ borderRadius: 6, background: "#fff", border: `1px solid ${tone.bd}` }}>
-                  <Text size="11px" fw={700} c={tone.c}>
+                  <Text size="12px" fw={700} c={tone.c}>
                     {t("wd.workers", { n: w.current.workerCount })}
                   </Text>
                 </Box>
               )}
               {w.current.sehs.map((s) => (
                 <Box key={s} px={8} py={2} style={{ borderRadius: 6, background: "#fff", border: `1px solid ${tone.bd}` }}>
-                  <Text size="11px" fw={700} c={tone.c}>
+                  <Text size="12px" fw={700} c={tone.c}>
                     {t("wd.sehShort", { n: s })}
                   </Text>
                 </Box>
               ))}
               {w.current.note && (
                 <Box px={8} py={2} style={{ borderRadius: 6, background: "#fff", border: `1px solid ${tone.bd}` }}>
-                  <Text size="11px" fw={700} c={tone.c}>
+                  <Text size="12px" fw={700} c={tone.c}>
                     {w.current.note}
                   </Text>
                 </Box>
@@ -309,7 +309,7 @@ export function WagonCard({
                         <Text size="12.5px" fw={700} c="#0f1e3d" lh={1.35} style={{ wordBreak: "break-word" }}>
                           {label || fio(a)}
                         </Text>
-                        <Text size="11px" c="#8a93a8" lh={1.35}>
+                        <Text size="12.5px" c="#5b6478" lh={1.35}>
                           {label ? fio(a) : ""}
                           {a.decidedAt ? `${label ? " · " : ""}${formatDateTime(a.decidedAt)}` : ""}
                         </Text>
@@ -330,16 +330,18 @@ export function WagonCard({
         <Group justify="space-between" align="flex-start" gap="md">
           <Field label={t("wagons.startAt")}>{formatDate(w.start)}</Field>
           <div style={{ textAlign: "right" }}>
-            <Text size="11px" fw={600} c="#8a93a8" style={{ letterSpacing: 0.4 }}>
+            <Text size="13px" fw={600} c="#5b6478">
               {t("wagons.deadlineAt")}
             </Text>
             <Text size="14px" fw={700} mt={3} c="#0f1e3d">
               {formatDate(w.deadline)}
             </Text>
             <Text size="12px" fw={700} mt={2} c={late ? "#dc2626" : "#0d9488"}>
-              {wdLeft <= 0
-                ? t("wagons.overdueDays", { n: Math.abs(wdLeft) })
-                : t("wagons.card.leftDays", { n: wdLeft })}
+              {wdLeft === 0
+                ? t("wagons.dueToday")
+                : wdLeft < 0
+                  ? t("wagons.overdueDays", { n: Math.abs(wdLeft) })
+                  : t("wagons.card.leftDays", { n: wdLeft })}
             </Text>
           </div>
         </Group>

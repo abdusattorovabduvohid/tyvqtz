@@ -8,6 +8,8 @@ import { WagonStats } from "@/components/WagonStats";
 import { AttentionPanel } from "@/components/AttentionPanel";
 import { ActivityFeed } from "@/components/ActivityFeed";
 import { ActiveWagons } from "@/components/ActiveWagons";
+import { PendingBanner } from "@/components/PendingBanner";
+import { pendingCounts } from "@/lib/pending";
 import {
   buildCounts,
   buildAttention,
@@ -35,6 +37,9 @@ export default async function DashboardHome() {
   // HTML страницы — на заводском интернете это заметно. Набор полей совпадает
   // с WagonLike в lib/dashboard.ts, поэтому забыть нужное не выйдет: не
   // соберётся типами.
+  // свои дела — параллельно с общим запросом; упали — просто без строки
+  const pendingP = pendingCounts(me).catch(() => ({ stages: 0, photos: 0 }));
+
   const wagons = await prisma.wagon.findMany({
     orderBy: { createdAt: "desc" },
     select: {
@@ -72,8 +77,11 @@ export default async function DashboardHome() {
     },
   });
 
+  const pending = await pendingP;
+
   return (
     <Page>
+      <PendingBanner counts={pending} />
       <WagonStats counts={buildCounts(wagons)} />
 
       <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md" mb="md">

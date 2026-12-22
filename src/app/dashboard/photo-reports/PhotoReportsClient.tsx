@@ -21,7 +21,6 @@ import {
   Tabs,
   Text,
   TextInput,
-  Textarea,
   ThemeIcon,
   UnstyledButton,
 } from "@mantine/core";
@@ -43,7 +42,8 @@ import {
   IconTrash,
   IconX,
 } from "@tabler/icons-react";
-import { apiFetch, showError } from "@/lib/client";
+import { apiFetch, showError, showLoadError, errorText } from "@/lib/client";
+import { ReasonModal } from "@/components/ReasonModal";
 import { formatDateTimeWeekday } from "@/lib/format";
 import { pickName } from "@/lib/i18n/translations";
 import { useVisiblePoll } from "@/lib/use-poll";
@@ -107,6 +107,9 @@ export function PhotoReportsClient({
   const [rejectFor, setRejectFor] = useState<PhotoReportDTO | null>(null);
   const [reason, setReason] = useState("");
   const [big, setBig] = useState<PhotoReportDTO | null>(null);
+  // подпись — только после того, как снимок открыт целиком: по миниатюре
+  // 320px не разглядеть, что именно сфотографировано
+  const [signFor, setSignFor] = useState<PhotoReportDTO | null>(null);
 
   // Ответы могут прийти не по порядку (переключили вкладку, пока грузилась
   // прошлая) — берём только последний запрос.
@@ -121,7 +124,7 @@ export function PhotoReportsClient({
       setReports(r.reports);
       setWait(r.waitCount);
     } catch (e) {
-      if (id === seq.current) showError(e);
+      if (id === seq.current) showLoadError(e);
     }
   }, [tab, dq]);
 
@@ -168,13 +171,30 @@ export function PhotoReportsClient({
     }
   }
 
-  async function submitReject() {
-    if (!rejectFor) return;
-    const ok = await sign(rejectFor, "rejected", reason);
-    if (ok) {
-      setRejectFor(null);
-      setReason("");
+  // Ошибку показывает само окно отказа — причина не теряется.
+  async function submitReject(): Promise<string | null> {
+    const r = rejectFor;
+    if (!r || (r.status !== "master" && r.status !== "otk")) return null;
+    try {
+      await apiFetch(`/api/photo-reports/${r.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ step: r.status satisfies PhotoStep, decision: "rejected", comment: reason }),
+      });
+    } catch (e) {
+      void load(); // шаг мог уже подписать кто-то другой — карточка обновится
+      return errorText(e);
     }
+    notifications.show({ color: "red", message: t("photo.rejectedMsg") });
+    setRejectFor(null);
+    setReason("");
+    await load();
+    return null;
+  }
+
+  async function confirmSign() {
+    if (!signFor) return;
+    const ok = await sign(signFor, "accepted");
+    if (ok) setSignFor(null);
   }
 
   function askDelete(r: PhotoReportDTO) {
@@ -303,7 +323,7 @@ export function PhotoReportsClient({
                   busy={busy === r.id}
                   canDelete={caps.del}
                   onOpen={() => setBig(r)}
-                  onSign={() => sign(r, "accepted")}
+                  onSign={() => setSignFor(r)}
                   onReject={() => {
                     setRejectFor(r);
                     setReason("");
@@ -322,37 +342,74 @@ export function PhotoReportsClient({
         </Stack>
       )}
 
-      {/* Отказ — причина обязательна */}
-      <Modal opened={!!rejectFor} onClose={() => setRejectFor(null)} title={t("photo.rejectTitle")} radius="md">
-        <Stack>
-          <Alert color="red" variant="light" icon={<IconAlertTriangle size={16} />} p="sm">
-            <Text size="sm">
-              № {rejectFor?.wagonNumber}. {t("photo.rejectHint")}
+      {/* Подпись: сначала снимок целиком, потом кнопка */}
+      <Modal
+        opened={!!signFor}
+        onClose={() => setSignFor(null)}
+        size="xl"
+        radius="md"
+        title={signFor ? `№ ${signFor.wagonNumber}` : ""}
+      >
+        {signFor && (
+          <Stack gap="md">
+            {signFor.photoUrl || signFor.thumbUrl ? (
+              <Box style={{ background: "#000", borderRadius: 10, overflow: "hidden" }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={signFor.photoUrl || signFor.thumbUrl || ""}
+                  alt={`№ ${signFor.wagonNumber}`}
+                  style={{ display: "block", width: "100%", maxHeight: "62vh", objectFit: "contain" }}
+                />
+              </Box>
+            ) : (
+              <Text c="dimmed">{signFor.removed ? t("photo.removed") : t("photo.noImage")}</Text>
+            )}
+            <Text size="sm" c="#5b6478">
+              {t("photo.signConfirmHint", {
+                step: signFor.status === "otk" ? t("photo.stepOtk") : t("photo.stepMaster"),
+              })}
             </Text>
-          </Alert>
-          <Textarea
-            placeholder={t("photo.rejectPlaceholder")}
-            minRows={3}
-            autosize
-            withAsterisk
-            value={reason}
-            onChange={(e) => setReason(e.currentTarget.value)}
-          />
-          <Group justify="flex-end">
-            <Button variant="default" onClick={() => setRejectFor(null)}>
-              {t("common.cancel")}
-            </Button>
-            <Button
-              color="red"
-              onClick={submitReject}
-              loading={!!rejectFor && busy === rejectFor.id}
-              disabled={reason.trim().length < 3}
-            >
-              {t("photo.reject")}
-            </Button>
-          </Group>
-        </Stack>
+            <div className="sign-buttons">
+              <Button
+                size="md"
+                color="red"
+                variant="outline"
+                leftSection={<IconThumbDown size={18} />}
+                disabled={busy === signFor.id}
+                onClick={() => {
+                  setRejectFor(signFor);
+                  setReason("");
+                  setSignFor(null);
+                }}
+              >
+                {t("photo.reject")}
+              </Button>
+              <Button
+                size="md"
+                color="teal"
+                leftSection={<IconCheck size={18} />}
+                loading={busy === signFor.id}
+                onClick={confirmSign}
+              >
+                {t("photo.signConfirm")}
+              </Button>
+            </div>
+          </Stack>
+        )}
       </Modal>
+
+      {/* Отказ — причина обязательна */}
+      <ReasonModal
+        opened={!!rejectFor}
+        onClose={() => setRejectFor(null)}
+        title={t("photo.rejectTitle")}
+        alert={`№ ${rejectFor?.wagonNumber ?? ""}. ${t("photo.rejectHint")}`}
+        placeholder={t("photo.rejectPlaceholder")}
+        value={reason}
+        onChange={setReason}
+        submitLabel={t("photo.reject")}
+        onSubmit={submitReject}
+      />
 
       {/* Снимок целиком */}
       <Modal
@@ -511,7 +568,7 @@ function ReportCard({
             src={r.thumbUrl}
             alt=""
             loading="lazy"
-            style={{ display: "block", width: "100%", aspectRatio: "4 / 3", objectFit: "cover" }}
+            style={{ display: "block", width: "100%", aspectRatio: "4 / 3", objectFit: "contain" }}
           />
         </UnstyledButton>
       ) : (
@@ -631,11 +688,18 @@ function ReportCard({
         </Group>
 
         {r.canSign && (
-          <Group mt="md" gap="xs" className="actions-grow" justify="flex-end">
-            <Button color="red" variant="subtle" leftSection={<IconThumbDown size={16} />} onClick={onReject} disabled={busy}>
+          <Group mt="md" gap="sm" className="actions-grow" justify="flex-end">
+            <Button
+              size="md"
+              color="red"
+              variant="outline"
+              leftSection={<IconThumbDown size={18} />}
+              onClick={onReject}
+              disabled={busy}
+            >
               {t("photo.reject")}
             </Button>
-            <Button color="teal" leftSection={<IconCheck size={16} />} onClick={onSign} loading={busy}>
+            <Button size="md" color="teal" leftSection={<IconCheck size={18} />} onClick={onSign} loading={busy}>
               {t("photo.sign")}
             </Button>
           </Group>

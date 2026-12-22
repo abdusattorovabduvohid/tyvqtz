@@ -33,6 +33,7 @@ import {
 } from "@tabler/icons-react";
 import { apiFetch, showError } from "@/lib/client";
 import { useI18n } from "./I18nProvider";
+import { useGuardedClose } from "./useGuardedClose";
 import { pickName, type Lang } from "@/lib/i18n/translations";
 import { wagonSchedule, formatDate } from "@/lib/format";
 import { OrderedUserPicker } from "./OrderedUserPicker";
@@ -195,6 +196,18 @@ export function WagonCreateModal({ opened, onClose, onCreated, types }: Props) {
   // позиция → список, выставленный руками (перебивает расчёт по цехам)
   const [overrides, setOverrides] = useState<Record<string, string[]>>({});
   const [editing, setEditing] = useState<string | null>(null);
+
+  // Что-то уже заполнено — случайный крестик или «Отмена» сначала спросит.
+  const guardedClose = useGuardedClose(
+    () =>
+      step > 0 ||
+      Boolean(nameUz.trim() || nameRu.trim() || number.trim() || typeId) ||
+      creationApproverIds.length > 0 ||
+      commonIds.length > 0 ||
+      Object.keys(sehUsers).length > 0 ||
+      Object.keys(overrides).length > 0,
+    onClose
+  );
 
   // Справочники грузим только при открытии окна: на списке вагонов они не нужны,
   // а на телефоне лишний запрос — это лишняя секунда.
@@ -415,7 +428,8 @@ export function WagonCreateModal({ opened, onClose, onCreated, types }: Props) {
   return (
     <Modal
       opened={opened}
-      onClose={onClose}
+      onClose={guardedClose}
+      closeOnClickOutside={false}
       title={t("wagons.modalNew")}
       fullScreen={isMobile}
       size="md"
@@ -739,7 +753,7 @@ export function WagonCreateModal({ opened, onClose, onCreated, types }: Props) {
           <Group justify="flex-end" gap="sm" style={stickyModalFooter}>
             {step === 0 ? (
               <>
-                <Button variant="default" onClick={onClose}>
+                <Button variant="default" onClick={guardedClose}>
                   {t("common.cancel")}
                 </Button>
                 <Button

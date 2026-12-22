@@ -20,7 +20,7 @@ export interface StageRef {
 }
 
 export interface AttentionItem {
-  kind: "blocked" | "deadline" | "creation";
+  kind: "blocked" | "overdue" | "deadline" | "creation";
   wagon: WagonRef;
   stage?: StageRef;
   by?: string; // кто отклонил
@@ -140,11 +140,14 @@ export function buildAttention(wagons: WagonLike[], now = Date.now()): Attention
       });
     }
 
-    // просроченный по таймеру этап — тоже требует внимания
+    // Просроченный по таймеру этап — тоже требует внимания, но это не
+    // «остановлен»: работа идёт, просто дольше нормы. Раньше оба случая
+    // выводились одной красной строкой «остановлен», и мастер шёл разбираться
+    // с отказом, которого не было.
     for (const s of w.stages) {
       if (s.status !== "in_progress") continue;
       if (computeStageState(s, now).overdue) {
-        items.push({ kind: "blocked", wagon: refOf(w), stage: stageRefOf(s) });
+        items.push({ kind: "overdue", wagon: refOf(w), stage: stageRefOf(s) });
       }
     }
 
@@ -162,7 +165,7 @@ export function buildAttention(wagons: WagonLike[], now = Date.now()): Attention
   }
 
   // остановленные — выше всех, затем самые горящие по сроку
-  const rank = { blocked: 0, deadline: 1, creation: 2 };
+  const rank = { blocked: 0, overdue: 1, deadline: 2, creation: 3 };
   return items.sort(
     (a, b) => rank[a.kind] - rank[b.kind] || (a.daysLeft ?? 0) - (b.daysLeft ?? 0)
   );

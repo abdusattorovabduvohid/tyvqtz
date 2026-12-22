@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Badge, Box, Button, Center, Group, Loader, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle, IconRefresh, IconSend } from "@tabler/icons-react";
-import { apiFetch, showError } from "@/lib/client";
+import { apiFetch, showError, RequestError } from "@/lib/client";
 import { formatDateTimeWeekday } from "@/lib/format";
 import {
   PHOTO_MAX_SIDE,
@@ -77,6 +77,9 @@ export function CameraCapture({
   const [now, setNow] = useState(() => Date.now());
   const [shot, setShot] = useState<Shot | null>(null);
   const [sending, setSending] = useState(false);
+  // Второе нажатие, пока React ещё не перерисовал кнопку в «загрузку»,
+  // раньше уходило вторым запросом — защёлка срабатывает сразу.
+  const sendingRef = useRef(false);
 
   const fetchPermit = useCallback(async () => {
     try {
@@ -177,7 +180,8 @@ export function CameraCapture({
   }
 
   async function send() {
-    if (!shot || !permit) return;
+    if (!shot || !permit || sendingRef.current) return;
+    sendingRef.current = true;
     setSending(true);
     try {
       const fd = new FormData();
@@ -188,8 +192,12 @@ export function CameraCapture({
       await apiFetch("/api/photo-reports", { method: "POST", body: fd });
       onSent();
     } catch (e) {
-      showError(e);
+      // 409 — этот снимок уже принят (первый запрос дошёл, а ответ потерялся
+      // в плохой сети). Для человека это успех, а не «ошибка».
+      if (e instanceof RequestError && e.status === 409) onSent();
+      else showError(e);
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   }

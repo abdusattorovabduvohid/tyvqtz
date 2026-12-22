@@ -442,6 +442,30 @@ summary {
   }
 }
 
+/* Полоса загрузки под шапкой, пока сервер собирает следующую страницу
+   (app/dashboard/loading.tsx). Без неё нажатие на пункт меню несколько
+   секунд ничем не отзывалось, и люди жали ещё раз. Ползёт к 90% и ждёт:
+   настоящего процента у серверной страницы нет. */
+.route-progress {
+  position: fixed;
+  top: 64px;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 300;
+  background: linear-gradient(90deg, #2f66c9, #22a7e0);
+  transform-origin: left;
+  animation: route-progress 8s cubic-bezier(0.1, 0.7, 0.2, 1) forwards;
+}
+@keyframes route-progress {
+  from {
+    transform: scaleX(0.05);
+  }
+  to {
+    transform: scaleX(0.9);
+  }
+}
+
 /* Системная настройка «меньше движения» — уважаем её глобально, чтобы про
    неё не нужно было помнить в каждом компоненте. */
 @media (prefers-reduced-motion: reduce) {
@@ -453,4 +477,13 @@ summary {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Кнопки «Принять / Отказать» за день: крупные, с зазором 12px, на всю
+   ширину строки. В узкой колонке встают друг под друга. */
+.sign-buttons {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
 }

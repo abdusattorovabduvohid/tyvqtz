@@ -101,7 +101,7 @@ async function run() {
 
       if (startKey === tomorrowKey) {
         await notifyUsers(people, {
-          title: `Vagon №${wagon.number} — ertaga ${s.number}-pozitsiya`,
+          title: `Vagon №${wagon.number} — ertaga ${s.number}-bosqich`,
           body: `Ertaga «${s.nameUz}» boshlanadi. Tayyorgarlikni ko‘ring.`,
           url: link,
           tag: `stage-tomorrow-${s.id}`,
@@ -109,7 +109,7 @@ async function run() {
         sent++;
       } else if (startKey === todayKey) {
         await notifyUsers(people, {
-          title: `Vagon №${wagon.number} — bugun ${s.number}-pozitsiya`,
+          title: `Vagon №${wagon.number} — bugun ${s.number}-bosqich`,
           body: `Bugun «${s.nameUz}» boshlanadi.`,
           url: link,
           tag: `stage-today-${s.id}`,
@@ -122,7 +122,7 @@ async function run() {
           Math.round((Date.parse(todayKey) - Date.parse(endKey)) / 86400000)
         );
         await notifyUsersAndGroup(people, {
-          title: `Vagon №${wagon.number} — ${s.number}-pozitsiya kechikdi`,
+          title: `Vagon №${wagon.number} — ${s.number}-bosqich kechikdi`,
           body: `«${s.nameUz}» muddati ${lateDays} kun o‘tdi, hali qabul qilinmagan.`,
           url: link,
           tag: `stage-late-${s.id}`,

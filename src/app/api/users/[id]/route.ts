@@ -27,6 +27,10 @@ export async function PATCH(req: Request, { params }: Params) {
 
     const existing = await prisma.user.findUnique({ where: { id } });
     if (!existing) throw new ApiError(404, "Пользователь не найден");
+    // Отключив себя, админ тут же вылетел бы из панели без пути назад.
+    if (me.id === id && data.isActive === false) {
+      throw new ApiError(400, "Нельзя отключить собственную учётную запись");
+    }
 
     // Логин меняем только когда он действительно другой: иначе проверка
     // занятости споткнулась бы о самого этого пользователя.
@@ -88,7 +92,27 @@ export async function PATCH(req: Request, { params }: Params) {
 export async function DELETE(_req: Request, { params }: Params) {
   const { id } = await params;
   try {
-    await requirePermission("users", "delete");
+    const me = await requirePermission("users", "delete");
+    if (me.id === id) throw new ApiError(400, "Нельзя удалить собственную учётную запись");
+
+    // Подписи, листы согласования и фотоотчёты — это доказательства «кто и
+    // когда принял». Раньше удаление сотрудника каскадом стирало их вместе с
+    // ним. Такого человека не удаляем, а отключаем (isActive = false):
+    // войти он больше не сможет, а история останется.
+    const [signoffs, approvals, assignments, photos, photoSigns] = await Promise.all([
+      prisma.wagonStageDaySignoff.count({ where: { userId: id } }),
+      prisma.wagonCreationApproval.count({ where: { userId: id } }),
+      prisma.wagonStageAssignment.count({ where: { userId: id } }),
+      prisma.photoReport.count({ where: { userId: id } }),
+      prisma.photoReportSign.count({ where: { userId: id } }),
+    ]);
+    if (signoffs + approvals + assignments + photos + photoSigns > 0) {
+      throw new ApiError(
+        409,
+        "У сотрудника есть подписи, фотоотчёты или закреплённые этапы — удалить нельзя, отключите учётную запись"
+      );
+    }
+
     await prisma.user.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch (err) {

@@ -31,6 +31,8 @@ import {
   IconEyeOff,
   IconCopy,
   IconCheck,
+  IconUserOff,
+  IconUserCheck,
 } from "@tabler/icons-react";
 import { apiFetch, showError } from "@/lib/client";
 import { Page, PageHeader } from "@/components/Page";
@@ -94,6 +96,39 @@ export function UsersClient({
     setModalOpen(true);
   }
 
+  // Ушедшего сотрудника отключаем, а не удаляем: удаление стёрло бы его
+  // подписи и фотоотчёты. Отключённый войти не сможет (lib/auth.ts), а
+  // открытые сессии отвалятся на первом же запросе.
+  function confirmDeactivate(u: UserRow) {
+    modals.openConfirmModal({
+      title: t("users.deactivateTitle"),
+      children: (
+        <Text size="sm">
+          {t("users.deactivateBody", { name: `${u.firstName} ${u.lastName}` })}
+        </Text>
+      ),
+      labels: { confirm: t("users.deactivate"), cancel: t("common.cancel") },
+      confirmProps: { color: "red" },
+      onConfirm: () => setActive(u, false),
+    });
+  }
+
+  async function setActive(u: UserRow, isActive: boolean) {
+    try {
+      await apiFetch(`/api/users/${u.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ isActive }),
+      });
+      notifications.show({
+        color: "teal",
+        message: isActive ? t("users.reactivated") : t("users.deactivated"),
+      });
+      load();
+    } catch (e) {
+      showError(e);
+    }
+  }
+
   function confirmDelete(u: UserRow) {
     modals.openConfirmModal({
       title: t("users.deleteTitle"),
@@ -102,7 +137,7 @@ export function UsersClient({
           {t("users.deleteBody", { name: `${u.firstName} ${u.lastName}` })}
         </Text>
       ),
-      labels: { confirm: t("common.delete"), cancel: t("common.cancel") },
+      labels: { confirm: t("users.deleteForever"), cancel: t("common.cancel") },
       confirmProps: { color: "red" },
       onConfirm: async () => {
         try {
@@ -265,14 +300,34 @@ export function UsersClient({
               {t("common.edit")}
             </Menu.Item>
           )}
-          {can("users", "delete") && (
-            <Menu.Item
-              color="red"
-              leftSection={<IconTrash size={16} />}
-              onClick={() => confirmDelete(u)}
-            >
-              {t("common.delete")}
-            </Menu.Item>
+          {can("users", "update") && u.id !== me.id && (
+            u.isActive ? (
+              <Menu.Item
+                leftSection={<IconUserOff size={16} />}
+                onClick={() => confirmDeactivate(u)}
+              >
+                {t("users.deactivate")}
+              </Menu.Item>
+            ) : (
+              <Menu.Item
+                leftSection={<IconUserCheck size={16} />}
+                onClick={() => setActive(u, true)}
+              >
+                {t("users.reactivate")}
+              </Menu.Item>
+            )
+          )}
+          {can("users", "delete") && u.id !== me.id && (
+            <>
+              <Menu.Divider />
+              <Menu.Item
+                color="red"
+                leftSection={<IconTrash size={16} />}
+                onClick={() => confirmDelete(u)}
+              >
+                {t("users.deleteForever")}
+              </Menu.Item>
+            </>
           )}
         </Menu.Dropdown>
       </Menu>

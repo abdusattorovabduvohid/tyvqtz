@@ -2,6 +2,21 @@
 
 import { useEffect } from "react";
 
+// Есть ли на экране набранный, но не отправленный текст: причина отказа,
+// открытая форма. Перезагрузка стёрла бы его — человек свернул приложение
+// посмотреть сообщение, вернулся, а написанное пропало.
+function hasUnsavedText(): boolean {
+  const fields = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+    'textarea, [role="dialog"] input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"])'
+  );
+  for (const el of fields) {
+    if (el.readOnly || el.disabled) continue;
+    if (el.getClientRects().length === 0) continue; // скрытое поле
+    if (el.value.trim()) return true;
+  }
+  return false;
+}
+
 // Лечит «мёртвое» приложение после сворачивания в установленной PWA.
 //
 // На iOS standalone-приложение при уходе в фон система замораживает (а нередко
@@ -35,8 +50,10 @@ export function PwaResumeGuard() {
         hiddenAt = Date.now();
         return;
       }
-      // стало видимым
-      if (hiddenAt && Date.now() - hiddenAt > RELOAD_AFTER_HIDDEN_MS) {
+      // стало видимым; раз этот код выполняется, JS жив — и если есть
+      // недописанный текст, оставляем страницу как есть (данные страницы
+      // сами перечитаются по visibilitychange, см. lib/use-poll.ts)
+      if (hiddenAt && Date.now() - hiddenAt > RELOAD_AFTER_HIDDEN_MS && !hasUnsavedText()) {
         window.location.reload();
       }
       hiddenAt = null;

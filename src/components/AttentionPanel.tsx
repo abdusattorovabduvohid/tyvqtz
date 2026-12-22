@@ -10,6 +10,7 @@ import type { AttentionItem } from "@/lib/dashboard";
 
 const STYLE = {
   blocked: { dot: "#dc2626", bg: "#fef2f2", border: "#fecaca" },
+  overdue: { dot: "#c2410c", bg: "#fff7ed", border: "#fdba74" },
   deadline: { dot: "#ea580c", bg: "#fff7ed", border: "#fed7aa" },
   creation: { dot: "#d97706", bg: "#fffbeb", border: "#fde68a" },
 } as const;
@@ -76,7 +77,7 @@ export function AttentionPanel({ items }: { items: AttentionItem[] }) {
                   <Text fw={700} size="13px" c="#14264f">
                     {pickName(it.wagon, lang)} · №{it.wagon.number}
                   </Text>
-                  <Text size="11.5px" c="dimmed" mt={2} lh={1.45}>
+                  <Text size="12.5px" c="#5b6478" mt={2} lh={1.45}>
                     {it.kind === "blocked" && (
                       <>
                         {t("home.att.blocked", { n: it.stage?.number ?? 0, name: stageName })}
@@ -89,10 +90,15 @@ export function AttentionPanel({ items }: { items: AttentionItem[] }) {
                         )}
                       </>
                     )}
+                    {it.kind === "overdue" &&
+                      t("home.att.stageOverdue", { n: it.stage?.number ?? 0, name: stageName })}
+                    {/* 0 — сдавать сегодня, а не «просрочка 0 дней» */}
                     {it.kind === "deadline" &&
-                      ((it.daysLeft ?? 0) <= 0
+                      ((it.daysLeft ?? 0) < 0
                         ? t("home.att.overdueDays", { n: Math.abs(it.daysLeft ?? 0) })
-                        : t("home.att.deadline", { n: it.daysLeft ?? 0 }))}
+                        : it.daysLeft === 0
+                          ? t("home.att.dueToday")
+                          : t("home.att.deadline", { n: it.daysLeft ?? 0 }))}
                     {it.kind === "creation" && t("home.att.creation")}
                   </Text>
                 </div>

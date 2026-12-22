@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Modal,
   TextInput,
@@ -21,6 +21,7 @@ import { notifications } from "@mantine/notifications";
 import { IconShieldCheck } from "@tabler/icons-react";
 import { apiFetch, showError } from "@/lib/client";
 import { useI18n } from "@/components/I18nProvider";
+import { useGuardedClose } from "@/components/useGuardedClose";
 import { useIsMobile, stickyModalFooter } from "@/lib/mobile";
 import {
   BASE_PAGES,
@@ -65,15 +66,38 @@ export function RoleFormModal({ opened, onClose, onSaved, initial }: Props) {
   // новая роль видит их, как и раньше.
   const [hidden, setHidden] = useState<BasePage[]>([]);
 
+  // Снимок формы на момент открытия: отличается от текущей — есть что терять.
+  const snapshot = useRef("");
+  const snap = (v: {
+    nameRu: string;
+    nameUz: string;
+    isSuper: boolean;
+    perms: Permissions;
+    hidden: BasePage[];
+  }) => JSON.stringify(v);
+
   useEffect(() => {
     if (opened) {
-      setNameRu(initial?.nameRu ?? "");
-      setNameUz(initial?.nameUz ?? "");
-      setIsSuper(initial?.isSuperAdmin ?? false);
-      setPerms(initial ? parsePermissions(initial.permissions) : {});
-      setHidden(initial ? parseHiddenPages(initial.permissions) : []);
+      const v = {
+        nameRu: initial?.nameRu ?? "",
+        nameUz: initial?.nameUz ?? "",
+        isSuper: initial?.isSuperAdmin ?? false,
+        perms: initial ? parsePermissions(initial.permissions) : {},
+        hidden: initial ? parseHiddenPages(initial.permissions) : [],
+      };
+      setNameRu(v.nameRu);
+      setNameUz(v.nameUz);
+      setIsSuper(v.isSuper);
+      setPerms(v.perms);
+      setHidden(v.hidden);
+      snapshot.current = snap(v);
     }
   }, [opened, initial]);
+
+  const guardedClose = useGuardedClose(
+    () => snap({ nameRu, nameUz, isSuper, perms, hidden }) !== snapshot.current,
+    onClose
+  );
 
   function togglePage(page: BasePage, visible: boolean) {
     setHidden((prev) =>
@@ -151,7 +175,8 @@ export function RoleFormModal({ opened, onClose, onSaved, initial }: Props) {
   return (
     <Modal
       opened={opened}
-      onClose={onClose}
+      onClose={guardedClose}
+      closeOnClickOutside={false}
       title={editing ? t("roles.modalEdit") : t("roles.modalNew")}
       size="xl"
       fullScreen={isMobile}
@@ -298,7 +323,7 @@ export function RoleFormModal({ opened, onClose, onSaved, initial }: Props) {
           )}
 
           <Group justify="flex-end" style={stickyModalFooter}>
-            <Button variant="default" onClick={onClose}>
+            <Button variant="default" onClick={guardedClose}>
               {t("common.cancel")}
             </Button>
             <Button onClick={handleSubmit} loading={saving}>

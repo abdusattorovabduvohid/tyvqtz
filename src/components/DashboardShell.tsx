@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -32,6 +33,9 @@ import {
   IconCamera,
 } from "@tabler/icons-react";
 import { apiFetch } from "@/lib/client";
+import { useVisiblePoll } from "@/lib/use-poll";
+import type { PendingCounts } from "@/lib/pending";
+import { NetworkBanner } from "./NetworkBanner";
 import { UserProvider, type ClientUser } from "./UserContext";
 import { PushAutoHeal } from "./PushAutoHeal";
 import { NOTIFICATIONS_UI_ENABLED } from "@/lib/features";
@@ -56,6 +60,36 @@ const ICONS: Record<string, React.ReactNode> = {
   control: <IconShieldLock size={20} />,
 };
 
+// Цифры «ждёт вас» в меню. Опрос раз в минуту: дешевле страничного, а
+// свежесть до минуты для подсказки в меню достаточна. При переходе между
+// страницами перечитываем сразу — человек только что подписал день.
+const PENDING_MS = 60_000;
+
+/** Красный кружок с числом — как в мессенджерах. */
+function CountDot({ n, label }: { n: number; label: string }) {
+  return (
+    <Box
+      component="span"
+      aria-label={label}
+      style={{
+        minWidth: 22,
+        height: 22,
+        padding: "0 6px",
+        borderRadius: 99,
+        background: "#fa5252",
+        color: "#fff",
+        fontSize: 12,
+        fontWeight: 800,
+        lineHeight: "22px",
+        textAlign: "center",
+        flex: "none",
+      }}
+    >
+      {n > 99 ? "99+" : n}
+    </Box>
+  );
+}
+
 export interface NavItem {
   key: string;
   label: string;
@@ -75,6 +109,22 @@ export function DashboardShell({
   const pathname = usePathname();
   const router = useRouter();
   const { t, lang } = useI18n();
+
+  const [pending, setPending] = useState<PendingCounts>({ stages: 0, photos: 0 });
+  const loadPending = useCallback(async () => {
+    try {
+      setPending(await apiFetch<PendingCounts>("/api/me/pending"));
+    } catch {
+      // подсказка в меню не стоит отдельной ошибки на экране
+    }
+  }, []);
+  useEffect(() => {
+    loadPending();
+  }, [pathname, loadPending]);
+  useVisiblePoll(loadPending, PENDING_MS);
+  const countOf = (key: string) =>
+    key === "my-stages" ? pending.stages : key === "photo-reports" ? pending.photos : 0;
+  const pendingTotal = pending.stages + pending.photos;
 
   // ярлык пункта меню: фикс. пункты + секции по ключу
   const navLabel = (key: string) => {
@@ -140,20 +190,43 @@ export function DashboardShell({
               {/* Зона нажатия 44×44 — минимум по Apple HIG. Прежние 28×28 у
                   самого верха экрана в standalone-режиме перехватывала
                   система, и меню не открывалось именно в «приложении». */}
-              <Burger
-                opened={opened}
-                onClick={toggle}
-                hiddenFrom="sm"
-                size="md"
-                aria-label={t("shell.menu")}
-                style={{
-                  width: 44,
-                  height: 44,
-                  position: "relative",
-                  zIndex: 2,
-                  flex: "none",
-                }}
-              />
+              <Box hiddenFrom="sm" style={{ position: "relative", flex: "none" }}>
+                <Burger
+                  opened={opened}
+                  onClick={toggle}
+                  size="md"
+                  aria-label={
+                    pendingTotal > 0
+                      ? `${t("shell.menu")} · ${t("pending.badge", { n: pendingTotal })}`
+                      : t("shell.menu")
+                  }
+                  style={{
+                    width: 44,
+                    height: 44,
+                    position: "relative",
+                    zIndex: 2,
+                    flex: "none",
+                  }}
+                />
+                {/* на телефоне меню спрятано — точка на бургере говорит, что внутри ждут */}
+                {pendingTotal > 0 && !opened && (
+                  <Box
+                    aria-hidden
+                    style={{
+                      position: "absolute",
+                      top: 6,
+                      right: 4,
+                      width: 11,
+                      height: 11,
+                      borderRadius: 99,
+                      background: "#fa5252",
+                      border: "2px solid #fff",
+                      zIndex: 3,
+                      pointerEvents: "none",
+                    }}
+                  />
+                )}
+              </Box>
               <Logo height={40} />
             </Group>
 
@@ -285,7 +358,14 @@ export function DashboardShell({
                         {navLabel(item.key)}
                       </Text>
                     </Group>
-                    {active && <IconChevronRight size={16} />}
+                    {countOf(item.key) > 0 ? (
+                      <CountDot
+                        n={countOf(item.key)}
+                        label={t("pending.badge", { n: countOf(item.key) })}
+                      />
+                    ) : (
+                      active && <IconChevronRight size={16} />
+                    )}
                   </Group>
                 </UnstyledButton>
               );
@@ -305,6 +385,7 @@ export function DashboardShell({
               "radial-gradient(1000px 600px at 100% 0%, #eef3fb 0%, #f6f8fb 40%, #f4f6f9 100%)",
           }}
         >
+          <NetworkBanner />
           {children}
         </AppShell.Main>
       </AppShell>

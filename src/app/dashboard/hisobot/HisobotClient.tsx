@@ -453,7 +453,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace }: {
                     );
                     return (
                       <Fragment key={i}>
-                        <Table.Tr onClick={() => toggle(i)} style={{ cursor: "pointer" }}>
+                        <Table.Tr onClick={() => toggle(i)} aria-expanded={isOpen} style={{ cursor: "pointer" }}>
                           <Table.Td c="dimmed" style={NUM}>{show(row[roles.num], 0)}</Table.Td>
                           <Table.Td style={{ minWidth: 260 }}>
                             <Text size="sm" fw={500} lh={1.35}>{show(row[roles.name])}</Text>
@@ -486,8 +486,9 @@ export function HisobotClient({ report, isToday, telegram, initialPlace }: {
                           <Table.Td><StatusMark status={s} label={statusLabel(s)} hint={t("hisobot.unknownHint")} /></Table.Td>
                           <Table.Td>
                             <IconChevronDown
-                              size={16}
-                              color="var(--mantine-color-gray-5)"
+                              size={18}
+                              color="var(--mantine-color-steel-6)"
+                              aria-label={isOpen ? t("hisobot.collapse") : t("hisobot.expand")}
                               style={{ transition: "transform .15s", transform: isOpen ? "rotate(180deg)" : undefined }}
                             />
                           </Table.Td>
@@ -529,7 +530,22 @@ export function HisobotClient({ report, isToday, telegram, initialPlace }: {
               const s = statuses[i];
               const isOpen = open.has(i);
               return (
-                <Card key={i} p="sm" shadow="none" onClick={() => toggle(i)} style={{ cursor: "pointer" }}>
+                <Card
+                  key={i}
+                  p="sm"
+                  shadow="none"
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={isOpen}
+                  onClick={() => toggle(i)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      toggle(i);
+                    }
+                  }}
+                  style={{ cursor: "pointer" }}
+                >
                   <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
                     <Box style={{ minWidth: 0 }}>
                       <Text size="sm" fw={600} lh={1.35}>{show(row[roles.name])}</Text>
@@ -571,6 +587,18 @@ export function HisobotClient({ report, isToday, telegram, initialPlace }: {
                       />
                     </Box>
                   )}
+                  {/* Что карточка раскрывается, раньше никто не догадывался —
+                      подсказки не было. */}
+                  <Group gap={4} mt="sm" justify="center">
+                    <Text size="xs" fw={700} c="steel.7">
+                      {isOpen ? t("hisobot.collapse") : t("hisobot.expand")}
+                    </Text>
+                    <IconChevronDown
+                      size={14}
+                      color="var(--mantine-color-steel-7)"
+                      style={{ transition: "transform .15s", transform: isOpen ? "rotate(180deg)" : undefined }}
+                    />
+                  </Group>
                   {isOpen && (
                     <Box mt="sm" pt="sm" style={{ borderTop: `1px solid ${C.lineSoft}` }}>
                       <Breakdown report={report} i={i} status={s} places={places} place={place} t={t} />

@@ -114,7 +114,7 @@ export async function PATCH(req: Request, { params }: Params) {
       await notifyUsersAndGroup(people, {
         title: `Vagon №${wagon.number} — ish boshlandi`,
         body: first
-          ? `Kelishuv tugadi. ${first.number}-pozitsiya «${first.nameUz}» ochildi.`
+          ? `Kelishuv tugadi. ${first.number}-bosqich «${first.nameUz}» ochildi.`
           : "Kelishuv tugadi, vagon ishga qo‘yildi.",
         url: link,
         tag: `wagon-active-${wagon.id}`,

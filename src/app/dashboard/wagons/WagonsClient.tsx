@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import {
@@ -15,10 +15,11 @@ import {
   Box,
   Group,
 } from "@mantine/core";
-import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import { IconPlus, IconBox } from "@tabler/icons-react";
-import { apiFetch, showError } from "@/lib/client";
+import { apiFetch, showLoadError } from "@/lib/client";
+import { useVisiblePoll } from "@/lib/use-poll";
+import { WagonDeleteModal } from "@/components/WagonDeleteModal";
 import { Page, PageHeader } from "@/components/Page";
 import { useCan } from "@/components/UserContext";
 import { useI18n } from "@/components/I18nProvider";
@@ -34,6 +35,8 @@ const WagonCreateModal = dynamic(
   { ssr: false }
 );
 
+const FILTER_KEY = "wagons.status";
+
 // Список уже пришёл вместе со страницей (её собрал сервер), поэтому здесь
 // нет загрузки при открытии — только перечитывание после своих действий.
 export function WagonsClient({
@@ -46,9 +49,35 @@ export function WagonsClient({
   const can = useCan();
   const { t, lang } = useI18n();
   const params = useSearchParams();
-  const [statusFilter, setStatusFilter] = useState<string>(
+  const [statusFilter, setFilterState] = useState<string>(
     params.get("status") || "all"
   );
+  const [deleting, setDeleting] = useState<Wagon | null>(null);
+
+  // Фильтр раньше сбрасывался на «Все», стоило открыть вагон и вернуться
+  // назад. Теперь он живёт в адресе (?status=) и в sessionStorage вкладки.
+  const setStatusFilter = useCallback((v: string) => {
+    setFilterState(v);
+    try {
+      sessionStorage.setItem(FILTER_KEY, v);
+    } catch {}
+    const url = new URL(window.location.href);
+    if (v === "all") url.searchParams.delete("status");
+    else url.searchParams.set("status", v);
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
+
+  // адрес без ?status= — берём фильтр, оставленный в этой вкладке
+  useEffect(() => {
+    if (params.get("status")) return;
+    let saved: string | null = null;
+    try {
+      saved = sessionStorage.getItem(FILTER_KEY);
+    } catch {}
+    if (saved && saved !== "all") setStatusFilter(saved);
+    // только при открытии страницы
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [wagons, setWagons] = useState<Wagon[]>(initialWagons);
   const [modalOpen, setModalOpen] = useState(false);
   // после первого открытия форму держим смонтированной — иначе при закрытии
@@ -62,9 +91,13 @@ export function WagonsClient({
       const w = await apiFetch<{ wagons: Wagon[] }>("/api/wagons");
       setWagons(w.wagons);
     } catch (e) {
-      showError(e);
+      showLoadError(e);
     }
   }, []);
+
+  // Статусы меняют другие люди (приняли день — вагон ушёл в «Готов»), а
+  // список раньше стоял как при открытии. Раз в минуту хватает.
+  useVisiblePoll(load, 60_000);
 
   const types = typeOptions.map((x) => ({
     value: x.id,
@@ -72,25 +105,7 @@ export function WagonsClient({
   }));
 
   function confirmDelete(w: Wagon) {
-    modals.openConfirmModal({
-      title: t("wagons.deleteTitle"),
-      children: (
-        <Text size="sm">
-          {t("wagons.deleteBody", { name: pickName(w, lang), number: w.number })}
-        </Text>
-      ),
-      labels: { confirm: t("common.delete"), cancel: t("common.cancel") },
-      confirmProps: { color: "red" },
-      onConfirm: async () => {
-        try {
-          await apiFetch(`/api/wagons/${w.id}`, { method: "DELETE" });
-          notifications.show({ color: "teal", message: t("wagons.deleted") });
-          load();
-        } catch (e) {
-          showError(e);
-        }
-      },
-    });
+    setDeleting(w);
   }
 
   const counts = wagons.reduce(
@@ -198,6 +213,16 @@ export function WagonsClient({
           ))}
         </SimpleGrid>
       )}
+
+      <WagonDeleteModal
+        wagon={deleting}
+        onClose={() => setDeleting(null)}
+        onDeleted={() => {
+          setDeleting(null);
+          notifications.show({ color: "teal", message: t("wagons.deleted") });
+          load();
+        }}
+      />
 
       {modalUsed && (
         <WagonCreateModal

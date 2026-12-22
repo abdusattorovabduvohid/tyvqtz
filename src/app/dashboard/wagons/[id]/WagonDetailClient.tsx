@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   Card,
@@ -13,14 +13,14 @@ import {
   Avatar,
   ThemeIcon,
   Timeline,
-  Tooltip,
-  Modal,
+
   Progress,
   Alert,
-  Textarea,
   ActionIcon,
   Checkbox,
+  UnstyledButton,
 } from "@mantine/core";
+import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import {
   IconArrowLeft,
@@ -38,8 +38,12 @@ import {
   IconCalendarClock,
   IconCalendarDue,
   IconCalendarEvent,
+  IconChevronDown,
+  IconChevronUp,
+  IconSignature,
 } from "@tabler/icons-react";
-import { apiFetch, showError } from "@/lib/client";
+import { apiFetch, showError, showLoadError, errorText } from "@/lib/client";
+import { ReasonModal } from "@/components/ReasonModal";
 import { useVisiblePoll } from "@/lib/use-poll";
 import type { StageAction, CreationAction } from "@/lib/api-schemas";
 import { Page } from "@/components/Page";
@@ -74,6 +78,11 @@ function fio(u: { firstName: string; lastName: string; middleName: string | null
   return [u.lastName, u.firstName, u.middleName].filter(Boolean).join(" ");
 }
 
+/** «Каримов Б.» — для коротких перечислений в окнах подтверждения. */
+function shortFio(u: { firstName: string; lastName: string }) {
+  return [u.lastName, u.firstName?.[0] && `${u.firstName[0]}.`].filter(Boolean).join(" ");
+}
+
 // Карточка приходит вместе со страницей — её собирает сервер. Дальше
 // экран освежается опросом, как и раньше.
 export function WagonDetailClient({
@@ -95,7 +104,6 @@ export function WagonDetailClient({
   // отказ (создание вагона)
   const [creationDenyOpen, setCreationDenyOpen] = useState(false);
   const [creationDenyComment, setCreationDenyComment] = useState("");
-  const [creationDenySaving, setCreationDenySaving] = useState(false);
 
   // отказ в приёмке дня — с обязательным комментарием
   const [rejectTarget, setRejectTarget] = useState<{
@@ -103,7 +111,10 @@ export function WagonDetailClient({
     dayIndex: number;
   } | null>(null);
   const [rejectComment, setRejectComment] = useState("");
-  const [rejectSaving, setRejectSaving] = useState(false);
+
+  // Завершённые этапы свёрнуты: на длинном вагоне день, который ждёт
+  // подписи, иначе оказывался в самом низу, под десятком принятых этапов.
+  const [showDone, setShowDone] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -111,7 +122,7 @@ export function WagonDetailClient({
       clockOffset.current = r.serverNow - Date.now();
       setWagon(r.wagon);
     } catch (e) {
-      showError(e);
+      showLoadError(e);
     }
   }, [id]);
 
@@ -157,18 +168,67 @@ export function WagonDetailClient({
     }
   }
 
-  async function submitCreationDeny() {
-    setCreationDenySaving(true);
-    const ok = await patchCreation(
-      { action: "deny", comment: creationDenyComment },
-      "cdeny",
-      t("wd.denied")
-    );
-    setCreationDenySaving(false);
-    if (ok) {
-      setCreationDenyOpen(false);
-      setCreationDenyComment("");
+  // Отказ с причиной: ошибку показывает само окно (ReasonModal), а не
+  // уведомление, — окно остаётся открытым, набранная причина на месте.
+  async function submitCreationDeny(): Promise<string | null> {
+    try {
+      await apiFetch(`/api/wagons/${id}/creation`, {
+        method: "PATCH",
+        body: JSON.stringify({ action: "deny", comment: creationDenyComment } satisfies CreationAction),
+      });
+    } catch (e) {
+      return errorText(e);
     }
+    notifications.show({ color: "teal", message: t("wd.denied") });
+    setCreationDenyOpen(false);
+    setCreationDenyComment("");
+    await load();
+    return null;
+  }
+
+  // Сброс согласования стирает и данные согласия, и причину отказа —
+  // перед этим перечисляем, что именно пропадёт.
+  function confirmCreationReset() {
+    if (!wagon) return;
+    const approved = wagon.creationApprovers.filter((a) => a.decision === "approved");
+    const denied = wagon.creationApprovers.filter((a) => a.decision === "denied");
+    modals.openConfirmModal({
+      title: t("wd.resetTitle"),
+      children: (
+        <Stack gap="xs">
+          <Text size="sm">{t("wd.resetBody")}</Text>
+          {approved.length > 0 && (
+            <Text size="sm">
+              {t("wd.resetApproved", { names: approved.map(shortFio).join(", ") })}
+            </Text>
+          )}
+          {denied.map((d) => (
+            <Text size="sm" key={d.id}>
+              {t("wd.resetDenied", { name: shortFio(d), reason: d.comment || "—" })}
+            </Text>
+          ))}
+        </Stack>
+      ),
+      labels: { confirm: t("wd.reset"), cancel: t("common.cancel") },
+      confirmProps: { color: "orange" },
+      onConfirm: () => {
+        patchCreation({ action: "reset" }, "creset", t("wd.resetDone"));
+      },
+    });
+  }
+
+  // Снять свою подпись можно, но только через вопрос: раньше это делала
+  // зелёная галочка от одного касания, и подписи слетали случайно.
+  function confirmUnsign(stageId: string, dayIndex: number) {
+    modals.openConfirmModal({
+      title: t("wd.unsignTitle"),
+      children: <Text size="sm">{t("wd.unsignBody", { n: dayIndex })}</Text>,
+      labels: { confirm: t("wd.unsignConfirm"), cancel: t("wd.unsignKeep") },
+      confirmProps: { color: "red" },
+      onConfirm: () => {
+        signOff(stageId, dayIndex, "none");
+      },
+    });
   }
 
   // приёмка / отказ / снятие подписи за один рабочий день
@@ -190,13 +250,28 @@ export function WagonDetailClient({
     );
   }
 
-  async function submitReject() {
-    if (!rejectTarget) return;
-    setRejectSaving(true);
-    await signOff(rejectTarget.stageId, rejectTarget.dayIndex, "rejected", rejectComment);
-    setRejectSaving(false);
+  // Раньше окно закрывалось и стирало причину, даже если отправка не
+  // удалась (обрыв сети) — приходилось набирать заново.
+  async function submitReject(): Promise<string | null> {
+    if (!rejectTarget) return null;
+    try {
+      await apiFetch(`/api/wagon-stages/${rejectTarget.stageId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          action: "signoff",
+          dayIndex: rejectTarget.dayIndex,
+          decision: "rejected",
+          comment: rejectComment,
+        } satisfies StageAction),
+      });
+    } catch (e) {
+      return errorText(e);
+    }
+    notifications.show({ color: "teal", message: t("wd.rejected") });
     setRejectTarget(null);
     setRejectComment("");
+    await load();
+    return null;
   }
 
   if (!wagon) return null;
@@ -225,6 +300,41 @@ export function WagonDetailClient({
   const myCreationTurn = wagon.creationApprovers
     .slice(0, myCreationIdx)
     .every((a) => a.decision === "approved");
+
+  // Первый день, который ждёт именно моей подписи: о нём — строка вверху
+  // страницы с переходом, чтобы не искать его среди всех этапов.
+  const waitingForMe = (() => {
+    if (!wagonActive) return null;
+    for (let i = 0; i < wagon.stages.length; i++) {
+      const s = wagon.stages[i];
+      const myIdx = s.assignees.findIndex((a) => a.id === user.id);
+      if (s.locked || myIdx < 0) continue;
+      const plan = stagePlan[i];
+      const days = plan ? splitWorksIntoDays(s.works, plan.start) : [];
+      const acceptedBy = (d: number, uid: string) =>
+        s.signoffs.some((x) => x.dayIndex === d && x.userId === uid && x.decision === "accepted");
+      const dayAccepted = (d: number) =>
+        s.assignees.length > 0 && s.assignees.every((a) => acceptedBy(d, a.id));
+      for (const day of days) {
+        if (day.index > 1 && !dayAccepted(day.index - 1)) break;
+        const myTurn = s.assignees.slice(0, myIdx).every((x) => acceptedBy(day.index, x.id));
+        const mine = s.signoffs.some((x) => x.dayIndex === day.index && x.userId === user.id);
+        if (myTurn && !mine) return { stageId: s.id, stage: s.number, day: day.index };
+      }
+    }
+    return null;
+  })();
+
+  // Какие этапы рисовать: завершённые — только по кнопке.
+  const doneCount = done;
+  const shown = showDone ? wagon.stages : wagon.stages.filter((s) => s.status !== "done");
+  const timelineActive = showDone
+    ? activeIndex === -1
+      ? total
+      : activeIndex
+    : activeIndex === -1
+      ? shown.length
+      : shown.indexOf(wagon.stages[activeIndex]);
 
   return (
     <Page>
@@ -280,7 +390,7 @@ export function WagonDetailClient({
                 {(() => {
                   const wdLeft = businessDaysUntil(deadline);
                   const wdColor =
-                    wdLeft <= 0 ? "red" : wdLeft <= 5 ? "orange" : "teal";
+                    wdLeft < 0 ? "red" : wdLeft <= 5 ? "orange" : "teal";
                   return (
                     <>
                       <Group gap={5}>
@@ -300,9 +410,11 @@ export function WagonDetailClient({
                         color={wdColor}
                         leftSection={<IconCalendarClock size={13} />}
                       >
-                        {wdLeft <= 0
-                          ? t("wagons.overdueDays", { n: Math.abs(wdLeft) })
-                          : t("wagons.card.leftDays", { n: wdLeft })}
+                        {wdLeft === 0
+                          ? t("wagons.dueToday")
+                          : wdLeft < 0
+                            ? t("wagons.overdueDays", { n: Math.abs(wdLeft) })
+                            : t("wagons.card.leftDays", { n: wdLeft })}
                       </Badge>
                     </>
                   );
@@ -329,6 +441,39 @@ export function WagonDetailClient({
           </Group>
         </Group>
       </Card>
+
+      {/* День ждёт моей подписи — говорим сразу и ведём к нему */}
+      {waitingForMe && (
+        <Alert
+          mb="lg"
+          color="steel"
+          variant="light"
+          radius="md"
+          icon={<IconSignature size={20} />}
+          styles={{ message: { width: "100%" } }}
+        >
+          <Group justify="space-between" wrap="wrap" gap="sm">
+            <div style={{ minWidth: 0 }}>
+              <Text fw={700} size="sm">
+                {t("wd.waitingTitle")}
+              </Text>
+              <Text size="sm">
+                {t("wd.waitingWhere", { stage: waitingForMe.stage, day: waitingForMe.day })}
+              </Text>
+            </div>
+            <Button
+              size="md"
+              onClick={() =>
+                document
+                  .getElementById(`day-${waitingForMe.stageId}-${waitingForMe.day}`)
+                  ?.scrollIntoView({ behavior: "smooth", block: "center" })
+              }
+            >
+              {t("wd.waitingGo")}
+            </Button>
+          </Group>
+        </Alert>
+      )}
 
       {/* 1-я фаза: согласование создания вагона */}
       {!wagonActive && (
@@ -420,9 +565,9 @@ export function WagonDetailClient({
               (myCreationTurn ? (
                 <>
                   <Button
-                    size="xs"
+                    size="md"
                     color="teal"
-                    leftSection={<IconThumbUp size={14} />}
+                    leftSection={<IconThumbUp size={18} />}
                     loading={busy === "capprove"}
                     onClick={() =>
                       patchCreation({ action: "approve" }, "capprove", t("wd.approved"))
@@ -431,10 +576,10 @@ export function WagonDetailClient({
                     {t("wd.approve")}
                   </Button>
                   <Button
-                    size="xs"
+                    size="md"
                     color="red"
-                    variant="light"
-                    leftSection={<IconThumbDown size={14} />}
+                    variant="outline"
+                    leftSection={<IconThumbDown size={18} />}
                     onClick={() => {
                       setCreationDenyOpen(true);
                       setCreationDenyComment("");
@@ -451,14 +596,12 @@ export function WagonDetailClient({
 
             {isManager && wagon.creationStatus === "rejected" && (
               <Button
-                size="xs"
+                size="md"
                 color="orange"
                 variant="light"
-                leftSection={<IconRotateClockwise size={14} />}
+                leftSection={<IconRotateClockwise size={18} />}
                 loading={busy === "creset"}
-                onClick={() =>
-                  patchCreation({ action: "reset" }, "creset", t("wd.resetDone"))
-                }
+                onClick={confirmCreationReset}
               >
                 {t("wd.reset")}
               </Button>
@@ -469,13 +612,48 @@ export function WagonDetailClient({
 
       {/* на телефоне отступы и маркеры меньше — иначе текст этапов не влезает */}
       <Card p={{ base: "xs", sm: "xl" }} style={{ opacity: wagonActive ? 1 : 0.55 }}>
+        {doneCount > 0 && (
+          <UnstyledButton
+            onClick={() => setShowDone((v) => !v)}
+            aria-expanded={showDone}
+            w="100%"
+            mb={shown.length > 0 ? "md" : 0}
+            px="sm"
+            style={{
+              minHeight: 48,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+              borderRadius: 10,
+              background: "var(--mantine-color-teal-0)",
+              border: "1px solid var(--mantine-color-teal-2)",
+            }}
+          >
+            <Group gap={8} wrap="nowrap">
+              <ThemeIcon color="teal" variant="light" size={24} radius="xl">
+                <IconCheck size={14} />
+              </ThemeIcon>
+              <Text size="sm" fw={600} c="teal.9">
+                {t("wd.doneStages", { n: doneCount })}
+              </Text>
+            </Group>
+            <Group gap={4} wrap="nowrap" c="steel.7">
+              <Text size="sm" fw={600} c="inherit">
+                {showDone ? t("my.hide") : t("my.show")}
+              </Text>
+              {showDone ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
+            </Group>
+          </UnstyledButton>
+        )}
         <Timeline
-          active={activeIndex === -1 ? total : activeIndex}
+          active={timelineActive}
           bulletSize={28}
           lineWidth={2}
           color="steel"
         >
-          {wagon.stages.map((s, stageIdx) => {
+          {shown.map((s) => {
+            const stageIdx = wagon.stages.indexOf(s);
             const statusColor = STATUS_COLOR[s.status];
             const plan = stagePlan[stageIdx];
             // дни позиции с датами (8 ч = 1 день); подписи привязаны к номеру дня
@@ -608,6 +786,7 @@ export function WagonDetailClient({
                       return (
                         <Box
                           key={day.index}
+                          id={`day-${s.id}-${day.index}`}
                           mt="sm"
                           className="day-box"
                           style={{
@@ -750,18 +929,29 @@ export function WagonDetailClient({
                                       {/* состояние / действия */}
                                       {so?.decision === "accepted" ? (
                                         canActNow ? (
-                                          <Tooltip label={t("wd.unsign")} withArrow>
-                                            <ActionIcon
+                                          // своя подпись подписана словами, а снять её —
+                                          // отдельная кнопка с вопросом
+                                          <Stack gap={2} align="flex-end" style={{ flex: "none", marginLeft: "auto" }}>
+                                            <Badge
                                               color="teal"
-                                              variant="filled"
-                                              radius="xl"
-                                              size={26}
-                                              loading={busyKey}
-                                              onClick={() => signOff(s.id, day.index, "none")}
+                                              variant="light"
+                                              size="lg"
+                                              radius="sm"
+                                              leftSection={<IconCheck size={14} />}
                                             >
-                                              <IconCheck size={15} />
-                                            </ActionIcon>
-                                          </Tooltip>
+                                              {t("wd.youAccepted")}
+                                            </Badge>
+                                            <Button
+                                              variant="subtle"
+                                              color="gray"
+                                              size="sm"
+                                              px={6}
+                                              loading={busyKey}
+                                              onClick={() => confirmUnsign(s.id, day.index)}
+                                            >
+                                              {t("wd.unsign")}
+                                            </Button>
+                                          </Stack>
                                         ) : (
                                           <ThemeIcon color="teal" variant="filled" radius="xl" size={26}>
                                             <IconCheck size={15} />
@@ -770,11 +960,12 @@ export function WagonDetailClient({
                                       ) : so?.decision === "rejected" ? (
                                         canActNow ? (
                                           <Button
-                                            size="xs"
+                                            size="md"
                                             variant="light"
                                             color="teal"
+                                            leftSection={<IconCheck size={18} />}
                                             loading={busyKey}
-                                            style={{ flex: "none", marginLeft: "auto" }}
+                                            style={{ flex: "1 1 100%" }}
                                             onClick={() => signOff(s.id, day.index, "accepted")}
                                           >
                                             {t("wd.sign")}
@@ -785,27 +976,32 @@ export function WagonDetailClient({
                                           </ThemeIcon>
                                         )
                                       ) : canActNow ? (
-                                        <Group gap={5} wrap="nowrap" style={{ flex: "none", marginLeft: "auto" }}>
+                                        // Крупно и с зазором: в перчатке маленькие кнопки
+                                        // впритык путались — «принять» вместо «отказать».
+                                        <div className="sign-buttons">
                                           <Button
-                                            size="xs"
-                                            variant="light"
+                                            size="md"
                                             color="teal"
+                                            leftSection={<IconCheck size={18} />}
                                             loading={busyKey}
                                             onClick={() => signOff(s.id, day.index, "accepted")}
                                           >
                                             {t("wd.sign")}
                                           </Button>
                                           <Button
-                                            size="xs"
-                                            variant="subtle"
+                                            size="md"
+                                            variant="outline"
                                             color="red"
-                                            onClick={() =>
-                                              setRejectTarget({ stageId: s.id, dayIndex: day.index })
-                                            }
+                                            leftSection={<IconThumbDown size={18} />}
+                                            disabled={busyKey}
+                                            onClick={() => {
+                                              setRejectTarget({ stageId: s.id, dayIndex: day.index });
+                                              setRejectComment("");
+                                            }}
                                           >
                                             {t("wd.reject")}
                                           </Button>
-                                        </Group>
+                                        </div>
                                       ) : isMe && active && !myTurn ? (
                                         <Text size="11px" c="gray.5" ta="right" style={{ flex: "none", maxWidth: 88, marginLeft: "auto" }}>
                                           {t("wd.waitTurn")}
@@ -847,73 +1043,40 @@ export function WagonDetailClient({
             );
           })}
         </Timeline>
+        {shown.length === 0 && !showDone && (
+          <Text size="sm" c="dimmed" ta="center" py="sm">
+            {t("wd.allDone")}
+          </Text>
+        )}
       </Card>
 
-      {/* Модалка отказа согласования создания */}
-      <Modal
+      {/* Отказ согласования создания */}
+      <ReasonModal
         opened={creationDenyOpen}
         onClose={() => setCreationDenyOpen(false)}
         title={t("wd.creationTitle")}
-      >
-        <Stack>
-          <Alert color="red" variant="light" icon={<IconAlertTriangle size={16} />}>
-            {t("wd.denyAlert")}
-          </Alert>
-          <Textarea
-            label={t("wd.denyReason")}
-            placeholder={t("wd.denyPlaceholder")}
-            minRows={3}
-            autosize
-            withAsterisk
-            value={creationDenyComment}
-            onChange={(e) => setCreationDenyComment(e.currentTarget.value)}
-          />
-          <Group justify="flex-end">
-            <Button variant="default" onClick={() => setCreationDenyOpen(false)}>
-              {t("common.cancel")}
-            </Button>
-            <Button color="red" onClick={submitCreationDeny} loading={creationDenySaving}>
-              {t("wd.deny")}
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
+        alert={t("wd.denyAlert")}
+        label={t("wd.denyReason")}
+        placeholder={t("wd.denyPlaceholder")}
+        value={creationDenyComment}
+        onChange={setCreationDenyComment}
+        submitLabel={t("wd.deny")}
+        onSubmit={submitCreationDeny}
+      />
 
-      {/* Модалка отказа в приёмке дня — причина обязательна */}
-      <Modal
+      {/* Отказ в приёмке дня — причина обязательна */}
+      <ReasonModal
         opened={!!rejectTarget}
         onClose={() => setRejectTarget(null)}
         title={t("wd.rejectTitle")}
-        radius="md"
-      >
-        <Stack>
-          <Alert color="red" variant="light" icon={<IconAlertTriangle size={16} />} p="sm">
-            <Text size="sm">{t("wd.rejectAlert")}</Text>
-          </Alert>
-          <Textarea
-            label={t("wd.rejectReason")}
-            placeholder={t("wd.rejectPlaceholder")}
-            minRows={3}
-            autosize
-            withAsterisk
-            value={rejectComment}
-            onChange={(e) => setRejectComment(e.currentTarget.value)}
-          />
-          <Group justify="flex-end">
-            <Button variant="default" onClick={() => setRejectTarget(null)}>
-              {t("common.cancel")}
-            </Button>
-            <Button
-              color="red"
-              onClick={submitReject}
-              loading={rejectSaving}
-              disabled={rejectComment.trim().length < 3}
-            >
-              {t("wd.reject")}
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
+        alert={t("wd.rejectAlert")}
+        label={t("wd.rejectReason")}
+        placeholder={t("wd.rejectPlaceholder")}
+        value={rejectComment}
+        onChange={setRejectComment}
+        submitLabel={t("wd.reject")}
+        onSubmit={submitReject}
+      />
     </Page>
   );
 }

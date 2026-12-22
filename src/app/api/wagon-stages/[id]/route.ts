@@ -73,7 +73,7 @@ async function notifyAfterSignoff(
   if (!st) return;
 
   const link = `/dashboard/wagons/${st.wagon.id}`;
-  const head = `Vagon №${st.wagon.number} — ${st.number}-pozitsiya`;
+  const head = `Vagon №${st.wagon.number} — ${st.number}-bosqich`;
   const others = st.assignments
     .map((a) => a.userId)
     .filter((id) => id !== actor.id);
@@ -117,10 +117,10 @@ async function notifyAfterSignoff(
     await notifyUsersAndGroup(
       [...others, ...(next?.assignments.map((a) => a.userId) ?? [])],
       {
-        title: `Vagon №${st.wagon.number} — ${st.number}-pozitsiya tugadi`,
+        title: `Vagon №${st.wagon.number} — ${st.number}-bosqich tugadi`,
         body: next
-          ? `Endi ${next.number}-pozitsiya «${next.nameUz}» ochildi.`
-          : "Vagonning barcha pozitsiyalari tugadi.",
+          ? `Endi ${next.number}-bosqich «${next.nameUz}» ochildi.`
+          : "Vagonning barcha bosqichlari tugadi.",
         url: link,
         tag: `stage-done-${st.id}`,
       }
@@ -198,7 +198,7 @@ export async function PATCH(req: Request, { params }: Params) {
         await notifyUsersAndGroup(
           stage.assignments.map((a) => a.userId).filter((id) => id !== user.id),
           {
-            title: `Vagon №${wagon?.number ?? ""} — ${stage.number}-pozitsiya to‘xtatildi`,
+            title: `Vagon №${wagon?.number ?? ""} — ${stage.number}-bosqich to‘xtatildi`,
             body: `${personName(user)} ruxsat bermadi. Sabab: ${text}`,
             url: `/dashboard/wagons/${stage.wagonId}`,
             tag: `stage-blocked-${stage.id}`,

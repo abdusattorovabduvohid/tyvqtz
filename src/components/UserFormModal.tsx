@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Modal,
   TextInput,
@@ -19,6 +19,7 @@ import { useForm } from "@mantine/form";
 import { notifications } from "@mantine/notifications";
 import { apiFetch, showError } from "@/lib/client";
 import { useI18n } from "@/components/I18nProvider";
+import { useGuardedClose } from "@/components/useGuardedClose";
 import { useIsMobile } from "@/lib/mobile";
 
 export interface UserRow {
@@ -85,10 +86,18 @@ export function UserFormModal({
     },
   });
 
+  // Значения на момент открытия. form.isDirty() здесь не годится: он
+  // сравнивает с пустыми initialValues, и окно редактирования считалось бы
+  // «изменённым» с первой секунды.
+  const snapshot = useRef<{ v: Partial<typeof form.values>; photo: string | null }>({
+    v: {},
+    photo: null,
+  });
+
   useEffect(() => {
     if (opened) {
       if (initial) {
-        form.setValues({
+        const v = {
           login: initial.login,
           firstName: initial.firstName,
           lastName: initial.lastName,
@@ -98,15 +107,26 @@ export function UserFormModal({
           // на месте; у старых записей его нет — поле останется пустым
           password: initial.passwordPlain ?? "",
           roleId: initial.role.id,
-        });
+        };
+        form.setValues(v);
         setPhoto(initial.photo);
+        snapshot.current = { v, photo: initial.photo };
       } else {
         form.reset();
         setPhoto(null);
+        snapshot.current = { v: {}, photo: null };
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened, initial]);
+
+  const guardedClose = useGuardedClose(() => {
+    const s = snapshot.current;
+    if (photo !== s.photo) return true;
+    return (Object.keys(form.values) as (keyof typeof form.values)[]).some(
+      (k) => form.values[k] !== (s.v[k] ?? "")
+    );
+  }, onClose);
 
   async function handleSubmit(values: typeof form.values) {
     setSaving(true);
@@ -163,7 +183,8 @@ export function UserFormModal({
   return (
     <Modal
       opened={opened}
-      onClose={onClose}
+      onClose={guardedClose}
+      closeOnClickOutside={false}
       title={editing ? t("users.modalEdit") : t("users.modalNew")}
       size="lg"
       fullScreen={isMobile}
@@ -251,7 +272,7 @@ export function UserFormModal({
             </SimpleGrid>
 
             <Group justify="flex-end" mt="sm">
-              <Button variant="default" onClick={onClose}>
+              <Button variant="default" onClick={guardedClose}>
                 {t("common.cancel")}
               </Button>
               <Button type="submit" loading={saving}>

@@ -12,9 +12,6 @@ import {
   Stack,
   ThemeIcon,
   SimpleGrid,
-  Modal,
-  Textarea,
-  Alert,
   Box,
   Collapse,
   UnstyledButton,
@@ -26,14 +23,15 @@ import {
   IconExternalLink,
   IconThumbUp,
   IconThumbDown,
-  IconAlertTriangle,
   IconLock,
   IconHourglass,
   IconChevronRight,
   IconChevronDown,
   IconCalendarEvent,
 } from "@tabler/icons-react";
-import { apiFetch, showError } from "@/lib/client";
+import { apiFetch, showError, showLoadError, errorText } from "@/lib/client";
+import { ReasonModal } from "@/components/ReasonModal";
+import { useCan } from "@/components/UserContext";
 import type { StageAction, CreationAction } from "@/lib/api-schemas";
 import type {
   MyCreation,
@@ -52,8 +50,36 @@ import { formatDate } from "@/lib/format";
 
 // Данные приходят вместе со страницей — её собирает сервер. Дальше
 // список освежается опросом раз в двадцать секунд, как и раньше.
+/**
+ * Ссылка «Открыть вагон» — крупная, 44px по высоте.
+ *
+ * Раньше это была кнопка-крошка «Vagon» в 22px. А у роли без права смотреть
+ * вагоны она вела на страницу, которая молча отправляла на главную; теперь
+ * такой роли ссылку не показываем вовсе.
+ */
+function WagonLink({ id }: { id: string }) {
+  const { t } = useI18n();
+  const can = useCan();
+  if (!can("wagons", "view")) return null;
+  return (
+    <Button
+      component={Link}
+      href={`/dashboard/wagons/${id}`}
+      variant="light"
+      size="sm"
+      h={44}
+      rightSection={<IconExternalLink size={15} />}
+      style={{ flex: "none" }}
+    >
+      {t("my.openWagon")}
+    </Button>
+  );
+}
+
 export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
   const { t, lang } = useI18n();
+  // завершённые позиции копятся месяцами — по умолчанию свёрнуты
+  const [showFinished, setShowFinished] = useState(false);
   const [tasks, setTasks] = useState<MyTask[]>(initial.tasks);
   const [mine, setMine] = useState<MyStage[]>(initial.mine);
   const [creations, setCreations] = useState<MyCreation[]>(initial.creations);
@@ -62,12 +88,10 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
   // отказ в приёмке дня — причина обязательна
   const [rejectTask, setRejectTask] = useState<MyTask | null>(null);
   const [rejectComment, setRejectComment] = useState("");
-  const [rejectSaving, setRejectSaving] = useState(false);
 
   // отказ согласования создания вагона
   const [denyCreation, setDenyCreation] = useState<MyCreation | null>(null);
   const [cDenyComment, setCDenyComment] = useState("");
-  const [cDenySaving, setCDenySaving] = useState(false);
 
   // свёрнутые группы «в очереди»
   const [opened, setOpened] = useState<Set<string>>(new Set());
@@ -85,7 +109,7 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
       setMine(r.mine ?? []);
       setCreations(r.creations ?? []);
     } catch (e) {
-      showError(e);
+      showLoadError(e);
     }
   }, []);
 
@@ -118,20 +142,28 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
       t("wd.signed")
     );
   }
-  async function submitReject() {
-    if (!rejectTask) return;
-    setRejectSaving(true);
-    const ok = await patch(
-      rejectTask.stageId,
-      { action: "signoff", dayIndex: rejectTask.dayIndex, decision: "rejected", comment: rejectComment },
-      `${rejectTask.stageId}-${rejectTask.dayIndex}`,
-      t("wd.rejected")
-    );
-    setRejectSaving(false);
-    if (ok) {
-      setRejectTask(null);
-      setRejectComment("");
+  // Ошибку отказа показывает само окно (ReasonModal): оно остаётся открытым,
+  // причина на месте — отправить можно ещё раз.
+  async function submitReject(): Promise<string | null> {
+    if (!rejectTask) return null;
+    try {
+      await apiFetch(`/api/wagon-stages/${rejectTask.stageId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          action: "signoff",
+          dayIndex: rejectTask.dayIndex,
+          decision: "rejected",
+          comment: rejectComment,
+        } satisfies StageAction),
+      });
+    } catch (e) {
+      return errorText(e);
     }
+    notifications.show({ color: "teal", message: t("wd.rejected") });
+    setRejectTask(null);
+    setRejectComment("");
+    await load();
+    return null;
   }
 
   async function patchCreation(wagonId: string, body: CreationAction, key: string, okMsg: string) {
@@ -151,20 +183,21 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
       setBusy(null);
     }
   }
-  async function submitCreationDeny() {
-    if (!denyCreation) return;
-    setCDenySaving(true);
-    const ok = await patchCreation(
-      denyCreation.wagonId,
-      { action: "deny", comment: cDenyComment },
-      "cdeny",
-      t("wd.denied")
-    );
-    setCDenySaving(false);
-    if (ok) {
-      setDenyCreation(null);
-      setCDenyComment("");
+  async function submitCreationDeny(): Promise<string | null> {
+    if (!denyCreation) return null;
+    try {
+      await apiFetch(`/api/wagons/${denyCreation.wagonId}/creation`, {
+        method: "PATCH",
+        body: JSON.stringify({ action: "deny", comment: cDenyComment } satisfies CreationAction),
+      });
+    } catch (e) {
+      return errorText(e);
     }
+    notifications.show({ color: "teal", message: t("wd.denied") });
+    setDenyCreation(null);
+    setCDenyComment("");
+    await load();
+    return null;
   }
 
   // разделяем «мои позиции» на завершённые, в работе и в очереди
@@ -217,15 +250,7 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
                       <Badge variant="light" color="yellow" style={{ minWidth: 0 }}>
                         {t("wagons.awaitingCreation")}
                       </Badge>
-                      <Button
-                        component={Link}
-                        href={`/dashboard/wagons/${c.wagonId}`}
-                        variant="subtle"
-                        size="compact-xs"
-                        rightSection={<IconExternalLink size={12} />}
-                      >
-                        {t("my.wagonLink")}
-                      </Button>
+                      <WagonLink id={c.wagonId} />
                     </Group>
                     <Text fw={700}>{pickName(c, lang)}</Text>
                     <Text size="xs" c="dimmed" mb="sm">
@@ -238,10 +263,11 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
                       {c.myDecision === "pending" ? (
                         c.myTurn ? (
                           // на телефоне кнопки — во всю ширину карточки
-                          <Group gap="xs" justify="flex-end" className="actions-grow" style={{ flex: "1 1 220px" }}>
+                          <Group gap="sm" justify="flex-end" className="actions-grow" style={{ flex: "1 1 220px" }}>
                             <Button
+                              size="md"
                               color="teal"
-                              leftSection={<IconThumbUp size={16} />}
+                              leftSection={<IconThumbUp size={18} />}
                               loading={busy === c.wagonId + "capprove"}
                               onClick={() =>
                                 patchCreation(
@@ -255,9 +281,10 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
                               {t("my.approve")}
                             </Button>
                             <Button
+                              size="md"
                               color="red"
-                              variant="light"
-                              leftSection={<IconThumbDown size={16} />}
+                              variant="outline"
+                              leftSection={<IconThumbDown size={18} />}
                               onClick={() => {
                                 setDenyCreation(c);
                                 setCDenyComment("");
@@ -340,16 +367,7 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
                           })}
                         </Text>
                       </div>
-                      <Button
-                        component={Link}
-                        href={`/dashboard/wagons/${task.wagon.id}`}
-                        variant="subtle"
-                        size="compact-xs"
-                        rightSection={<IconExternalLink size={12} />}
-                        style={{ flex: "none" }}
-                      >
-                        {t("my.wagonLink")}
-                      </Button>
+                      <WagonLink id={task.wagon.id} />
                     </Group>
 
                     {/* день + дата */}
@@ -394,12 +412,15 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
                       ))}
                     </Box>
 
-                    {/* приёмка; на телефоне кнопки — во всю ширину, пополам */}
-                    <Group justify="flex-end" gap="xs" className="actions-grow">
+                    {/* приёмка: крупные кнопки с зазором 12px — в перчатке
+                        маленькие впритык путались; на телефоне — пополам */}
+                    <Group justify="flex-end" gap="sm" className="actions-grow">
                       <Button
+                        size="md"
                         color="red"
-                        variant="subtle"
-                        leftSection={<IconThumbDown size={16} />}
+                        variant="outline"
+                        leftSection={<IconThumbDown size={18} />}
+                        disabled={busy === `${task.stageId}-${task.dayIndex}`}
                         onClick={() => {
                           setRejectTask(task);
                           setRejectComment("");
@@ -408,8 +429,9 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
                         {t("wd.reject")}
                       </Button>
                       <Button
+                        size="md"
                         color="teal"
-                        leftSection={<IconCheck size={16} />}
+                        leftSection={<IconCheck size={18} />}
                         loading={busy === `${task.stageId}-${task.dayIndex}`}
                         onClick={() => accept(task)}
                       >
@@ -449,16 +471,7 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
                             {t("my.wagonProgress", { done: g.wagon.done, total: g.wagon.total })}
                           </Text>
                         </div>
-                        <Button
-                          component={Link}
-                          href={`/dashboard/wagons/${g.wagon.id}`}
-                          variant="subtle"
-                          size="compact-xs"
-                          rightSection={<IconExternalLink size={12} />}
-                          style={{ flex: "none" }}
-                        >
-                          {t("my.wagonLink")}
-                        </Button>
+                        <WagonLink id={g.wagon.id} />
                       </Group>
 
                       <UnstyledButton onClick={() => toggle(g.wagon.id)} w="100%">
@@ -538,9 +551,23 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
           {/* ── Завершённые мной позиции ── */}
           {doneStages.length > 0 && (
             <div>
-              <Text fw={700} mb="sm">
-                {t("my.finished", { n: doneStages.length })}
-              </Text>
+              <UnstyledButton
+                onClick={() => setShowFinished((v) => !v)}
+                aria-expanded={showFinished}
+                mb="sm"
+                style={{ minHeight: 44, display: "flex", alignItems: "center", gap: 8 }}
+              >
+                {showFinished ? (
+                  <IconChevronDown size={16} color="var(--mantine-color-gray-7)" />
+                ) : (
+                  <IconChevronRight size={16} color="var(--mantine-color-gray-7)" />
+                )}
+                <Text fw={700}>{t("my.finished", { n: doneStages.length })}</Text>
+                <Text size="sm" fw={700} c="steel.7">
+                  {showFinished ? t("my.hide") : t("my.show")}
+                </Text>
+              </UnstyledButton>
+              <Collapse in={showFinished}>
               <SimpleGrid cols={{ base: 1, md: 2, lg: 3 }} spacing="md">
                 {doneStages.map((s) => (
                   <Card
@@ -563,7 +590,7 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
                         <Text size="xs" c="dimmed">
                           {pickName(s.wagon, lang)} · № {s.wagon.number}
                         </Text>
-                        <Text size="11px" c="teal.7" mt={4}>
+                        <Text size="xs" c="teal.8" mt={4}>
                           {t("wd.stageDone")}
                         </Text>
                       </div>
@@ -571,76 +598,39 @@ export function MyStagesClient({ initial }: { initial: MyStagesResponse }) {
                   </Card>
                 ))}
               </SimpleGrid>
+              </Collapse>
             </div>
           )}
         </Stack>
       )}
 
       {/* Отказ в приёмке дня — причина обязательна */}
-      <Modal
+      <ReasonModal
         opened={!!rejectTask}
         onClose={() => setRejectTask(null)}
         title={t("wd.rejectTitle")}
-        radius="md"
-      >
-        <Stack>
-          <Alert color="red" variant="light" icon={<IconAlertTriangle size={16} />} p="sm">
-            <Text size="sm">{t("wd.rejectAlert")}</Text>
-          </Alert>
-          <Textarea
-            label={t("wd.rejectReason")}
-            placeholder={t("wd.rejectPlaceholder")}
-            minRows={3}
-            autosize
-            withAsterisk
-            value={rejectComment}
-            onChange={(e) => setRejectComment(e.currentTarget.value)}
-          />
-          <Group justify="flex-end">
-            <Button variant="default" onClick={() => setRejectTask(null)}>
-              {t("common.cancel")}
-            </Button>
-            <Button
-              color="red"
-              onClick={submitReject}
-              loading={rejectSaving}
-              disabled={rejectComment.trim().length < 3}
-            >
-              {t("wd.reject")}
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
+        alert={t("wd.rejectAlert")}
+        label={t("wd.rejectReason")}
+        placeholder={t("wd.rejectPlaceholder")}
+        value={rejectComment}
+        onChange={setRejectComment}
+        submitLabel={t("wd.reject")}
+        onSubmit={submitReject}
+      />
 
       {/* Отказ согласования создания */}
-      <Modal
+      <ReasonModal
         opened={!!denyCreation}
         onClose={() => setDenyCreation(null)}
         title={t("wd.creationTitle")}
-      >
-        <Stack>
-          <Alert color="red" variant="light" icon={<IconAlertTriangle size={16} />}>
-            {t("wd.denyAlert")}
-          </Alert>
-          <Textarea
-            label={t("wd.denyReason")}
-            placeholder={t("wd.denyPlaceholder")}
-            minRows={3}
-            autosize
-            withAsterisk
-            value={cDenyComment}
-            onChange={(e) => setCDenyComment(e.currentTarget.value)}
-          />
-          <Group justify="flex-end">
-            <Button variant="default" onClick={() => setDenyCreation(null)}>
-              {t("common.cancel")}
-            </Button>
-            <Button color="red" onClick={submitCreationDeny} loading={cDenySaving}>
-              {t("my.deny")}
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
+        alert={t("wd.denyAlert")}
+        label={t("wd.denyReason")}
+        placeholder={t("wd.denyPlaceholder")}
+        value={cDenyComment}
+        onChange={setCDenyComment}
+        submitLabel={t("my.deny")}
+        onSubmit={submitCreationDeny}
+      />
     </Page>
   );
 }

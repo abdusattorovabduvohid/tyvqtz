@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Button,
   Card,
@@ -33,6 +33,7 @@ import { apiFetch, showError } from "@/lib/client";
 import { Page, PageHeader } from "@/components/Page";
 import { useCan } from "@/components/UserContext";
 import { useI18n } from "@/components/I18nProvider";
+import { useGuardedClose } from "@/components/useGuardedClose";
 import { pickName } from "@/lib/i18n/translations";
 import { revealDelay } from "@/lib/anim";
 import { useIsMobile, stickyModalFooter } from "@/lib/mobile";
@@ -100,22 +101,42 @@ export function StagesClient({ initialStages }: { initialStages: Stage[] }) {
     }
   }
 
+  // Форма на момент открытия — чтобы «Отмена» и крестик спрашивали, только
+  // если что-то действительно поменяли (в форме десятки строк работ).
+  const snapshot = useRef("");
+  const snap = (v: { number: number | ""; nameRu: string; nameUz: string; works: WorkRow[] }) =>
+    JSON.stringify(v);
+  const closeForm = useGuardedClose(
+    () => snap({ number, nameRu, nameUz, works }) !== snapshot.current,
+    () => setModalOpen(false)
+  );
+
+  function fill(v: { number: number | ""; nameRu: string; nameUz: string; works: WorkRow[] }) {
+    setNumber(v.number);
+    setNameRu(v.nameRu);
+    setNameUz(v.nameUz);
+    setWorks(v.works);
+    snapshot.current = snap(v);
+    setModalOpen(true);
+  }
+
   function openCreate() {
     setEditing(null);
-    setNumber(stages.length ? Math.max(...stages.map((s) => s.number)) + 1 : 1);
-    setNameRu("");
-    setNameUz("");
-    setWorks([emptyRow()]);
-    setModalOpen(true);
+    fill({
+      number: stages.length ? Math.max(...stages.map((s) => s.number)) + 1 : 1,
+      nameRu: "",
+      nameUz: "",
+      works: [emptyRow()],
+    });
   }
 
   function openEdit(s: Stage) {
     setEditing(s);
-    setNumber(s.number);
-    setNameRu(s.nameRu ?? "");
-    setNameUz(s.nameUz ?? "");
-    setWorks(
-      s.works.length
+    fill({
+      number: s.number,
+      nameRu: s.nameRu ?? "",
+      nameUz: s.nameUz ?? "",
+      works: s.works.length
         ? s.works.map((w) => ({
             nameUz: w.nameUz,
             nameRu: w.nameRu ?? "",
@@ -125,9 +146,8 @@ export function StagesClient({ initialStages }: { initialStages: Stage[] }) {
             dayFrom: w.dayFrom ?? 1,
             dayTo: w.dayTo ?? w.dayFrom ?? 1,
           }))
-        : [emptyRow()]
-    );
-    setModalOpen(true);
+        : [emptyRow()],
+    });
   }
 
   function setWork(i: number, patch: Partial<WorkRow>) {
@@ -293,7 +313,7 @@ export function StagesClient({ initialStages }: { initialStages: Stage[] }) {
       <Card p={0}>
         {stages.length === 0 ? (
           <Center py={60}>
-            <Text c="dimmed">{t("stages.empty")}</Text>
+            <Text c="dimmed">{can("stages", "create") ? t("stages.empty") : t("stages.emptyView")}</Text>
           </Center>
         ) : (
           <>
@@ -389,7 +409,8 @@ export function StagesClient({ initialStages }: { initialStages: Stage[] }) {
 
       <Modal
         opened={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={closeForm}
+        closeOnClickOutside={false}
         title={editing ? t("stages.modalEdit") : t("stages.modalNew")}
         size="xl"
         fullScreen={isMobile}
@@ -544,7 +565,7 @@ export function StagesClient({ initialStages }: { initialStages: Stage[] }) {
 
           {/* после десятка работ «Сохранить» уезжало далеко вниз — прилипает */}
           <Group justify="flex-end" style={stickyModalFooter}>
-            <Button variant="default" onClick={() => setModalOpen(false)}>
+            <Button variant="default" onClick={closeForm}>
               {t("common.cancel")}
             </Button>
             <Button onClick={save} loading={saving}>
