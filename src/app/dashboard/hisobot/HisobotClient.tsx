@@ -25,7 +25,7 @@ import type { Cell, Dec, Report } from "@/lib/hisobot";
 import { holds, isErr, placesOf, stockState, type Place, type StockState } from "@/lib/stock";
 import { useCountUp } from "@/components/useCountUp";
 import { TelegramLink, TelegramSend } from "./TelegramLink";
-import { GridTable, Stats, Toolbar, useCascade, usePick, useSlide, type StockView } from "./StockKit";
+import { GridTable, Panel, Stats, Toolbar, usePick, useSlide, type StockView } from "./StockKit";
 import { IdleStock } from "./IdleStock";
 import { AllStock } from "./AllStock";
 import { MaterialUpload } from "./MaterialUpload";
@@ -143,7 +143,6 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
   const [view, setView] = useState<StockView>(report?.isStock ? "compact" : "full");
   const [open, setOpen] = useState<Set<number>>(() => new Set());
   const [section, setSection] = useState<Section>(initialSection);
-  const panel = useCascade(filter);
   // Сервер ширины не знает и отдаёт оба вида; дальше рисуем один — сотни
   // строк дважды заметно тормозят фильтры.
   const phone = useMediaQuery("(max-width: 47.99em)", undefined, { getInitialValueInEffect: true });
@@ -337,7 +336,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
       />
       {sections}
 
-      <section className="stk-panel" ref={panel}>
+      <Panel filter={filter}>{(limit) => <>
         {report.isStock && (
           <Stats
             items={[
@@ -417,7 +416,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
-                  {visible.map((i) => {
+                  {visible.slice(0, limit).map((i) => {
                     const row = report.rows[i];
                     const s = statuses[i];
                     const isOpen = open.has(i);
@@ -497,7 +496,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
 
           {/* Телефон: карточки вместо таблицы */}
           {phone !== false && <Stack hiddenFrom="sm" gap={0} className="stk-phone">
-            {visible.map((i) => {
+            {visible.slice(0, limit).map((i) => {
               const row = report.rows[i];
               const s = statuses[i];
               const isOpen = open.has(i);
@@ -589,7 +588,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
       ) : (
         <FullTable
           report={report}
-          rows={visible}
+          rows={visible.slice(0, limit)}
           narrowing={narrowing || !!place}
           mark={place?.col ?? -1}
           emptyText={emptyText}
@@ -602,7 +601,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
         </Text>
       )}
 
-      </section>
+      </>}</Panel>
 
       <Text size="xs" c="dimmed" mt="md" ta="right">
         {t("hisobot.source", { file: report.fileName, date: dateTimeFmt.format(new Date(report.uploadedAt)) })}

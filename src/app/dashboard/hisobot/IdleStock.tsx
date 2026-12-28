@@ -6,7 +6,7 @@ import { useI18n } from "@/components/I18nProvider";
 import {
   DEAD_MONTHS, idleQty, itemClass, oldest, SLOW_MONTHS, sinceMonth, type IdleClass, type IdleStock as Data,
 } from "@/lib/idle-stock";
-import { GridTable, Stats, Toolbar, useCascade, type StockView } from "./StockKit";
+import { GridTable, Panel, Stats, Toolbar, type StockView } from "./StockKit";
 
 const fmt = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 3 });
 const TONE: Record<IdleClass, string> = { dead: "#b42318", slow: "#b45309", recent: "#64748b" };
@@ -22,7 +22,6 @@ export function IdleStock({ stores }: { stores: Data[] }) {
   const data = stores.find((d) => d.place === place) ?? stores[0];
   const [query, setQuery] = useState("");
   const [only, setOnly] = useState<IdleClass | null>(null);
-  const panel = useCascade(only ?? "all");
   const [view, setView] = useState<StockView>("compact");
   const since = (iso: string) => {
     const s = t("idle.since", { month: sinceMonth(iso, data.asOf, lang) });
@@ -43,7 +42,7 @@ export function IdleStock({ stores }: { stores: Data[] }) {
   );
 
   return (
-    <section className="stk-panel" ref={panel}>
+    <Panel filter={only ?? "all"}>{(limit) => <>
       <Stats
         items={[
           { key: "all", value: items.length, label: t("idle.all") },
@@ -87,7 +86,7 @@ export function IdleStock({ stores }: { stores: Data[] }) {
             ...dates.map((d) => ({ label: since(d), numeric: true, strong: true })),
             { label: t("grid.store"), numeric: true },
           ]}
-          rows={shown.map((it) => ({
+          rows={shown.slice(0, limit).map((it) => ({
             key: `${it.code}|${it.unit}`,
             cells: [
               it.code, it.name, it.unit, t(`idle.${kind(it)}`),
@@ -108,7 +107,7 @@ export function IdleStock({ stores }: { stores: Data[] }) {
             <span>{t("idle.qty")}</span>
             <span>{t("grid.store")}</span>
           </div>
-          {shown.map((it) => (
+          {shown.slice(0, limit).map((it) => (
             <div key={`${it.code}|${it.unit}`} className="stk-row">
               <span className="stk-row__code">{it.code}</span>
               <span className="stk-row__name">{it.name}</span>
@@ -131,6 +130,6 @@ export function IdleStock({ stores }: { stores: Data[] }) {
         </div>
       )}
       <p className="stk-note">{t("idle.note")}</p>
-    </section>
+    </>}</Panel>
   );
 }

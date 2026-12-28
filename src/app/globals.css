@@ -2181,7 +2181,70 @@ details[open] > .stk-row .stk-row__arrow {
   animation-duration: 0.25s;
 }
 
-/* 6. Черта под выбранным показателем переезжает; строки — useCascade */
+/* 6. Разделы «мин/макс» и «залежавшиеся» выходят так же, как карточки
+   складов: показатели, за ними строки. Дальше 14-й строки — за краем экрана. */
+.stk-panel[data-enter] .stk-stats > button,
+.stk-panel[data-enter] .stk-bar {
+  animation: pc-in 0.6s cubic-bezier(0.2, 0.85, 0.3, 1.1) calc(var(--i, 0) * 55ms) backwards;
+}
+.stk-panel[data-enter] .stk-stats__line {
+  animation: reveal-fade 0.4s ease 0.3s backwards;
+}
+.stk-panel[data-enter] .stk-bar {
+  --i: 2;
+}
+.stk-panel[data-enter] :is(.stk-list > *, .stk-check tbody > tr, .stk-grid tbody > tr, .stk-phone > *):nth-child(-n + 14) {
+  transform-origin: 50% 100%;
+  animation: pc-in 0.6s cubic-bezier(0.2, 0.85, 0.3, 1.1) calc(120ms + var(--i, 0) * 55ms) backwards;
+}
+.stk-panel[data-enter] :is(.stk-stats, .stk-list, .stk-phone, tbody) > :nth-child(2) {
+  --i: 1;
+}
+.stk-panel[data-enter] :is(.stk-stats, .stk-list, .stk-phone, tbody) > :nth-child(3) {
+  --i: 2;
+}
+.stk-panel[data-enter] :is(.stk-stats, .stk-list, .stk-phone, tbody) > :nth-child(4) {
+  --i: 3;
+}
+.stk-panel[data-enter] :is(.stk-stats, .stk-list, .stk-phone, tbody) > :nth-child(5) {
+  --i: 4;
+}
+.stk-panel[data-enter] :is(.stk-stats, .stk-list, .stk-phone, tbody) > :nth-child(6) {
+  --i: 5;
+}
+.stk-panel[data-enter] :is(.stk-stats, .stk-list, .stk-phone, tbody) > :nth-child(7) {
+  --i: 6;
+}
+.stk-panel[data-enter] :is(.stk-stats, .stk-list, .stk-phone, tbody) > :nth-child(8) {
+  --i: 7;
+}
+.stk-panel[data-enter] :is(.stk-stats, .stk-list, .stk-phone, tbody) > :nth-child(9) {
+  --i: 8;
+}
+.stk-panel[data-enter] :is(.stk-stats, .stk-list, .stk-phone, tbody) > :nth-child(10) {
+  --i: 9;
+}
+.stk-panel[data-enter] :is(.stk-stats, .stk-list, .stk-phone, tbody) > :nth-child(11) {
+  --i: 10;
+}
+.stk-panel[data-enter] :is(.stk-stats, .stk-list, .stk-phone, tbody) > :nth-child(12) {
+  --i: 11;
+}
+.stk-panel[data-enter] :is(.stk-stats, .stk-list, .stk-phone, tbody) > :nth-child(13) {
+  --i: 12;
+}
+.stk-panel[data-enter] :is(.stk-stats, .stk-list, .stk-phone, tbody) > :nth-child(14) {
+  --i: 13;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pc-grid .pc,
+  .pc-grid .pc__bar i,
+  .stk-panel[data-enter] * {
+    animation: none !important;
+  }
+}
+
+/* 7. Черта под выбранным показателем переезжает; строки — useCascade */
 .stk-stats {
   position: relative;
 }

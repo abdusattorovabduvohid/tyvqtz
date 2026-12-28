@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useLayoutEffect, useOptimistic, useRef, useState } from "react";
+import { startTransition, useEffect, useLayoutEffect, useOptimistic, useRef, useState } from "react";
 import { Group, SegmentedControl, Select, Text, TextInput, Tooltip } from "@mantine/core";
 import { IconBuildingWarehouse, IconSearch } from "@tabler/icons-react";
 import { useI18n } from "@/components/I18nProvider";
@@ -73,7 +73,7 @@ const ROWS = ".stk-list > *:not(.stk-head), .stk-check tbody > tr, .stk-grid tbo
  * После смены фильтра верхние строки выходят одна за другой. Анимируем то,
  * что уже нарисовано, а не пересоздаём таблицу: сотни строк — это долго.
  */
-export function useCascade(filter: string) {
+function useCascade(filter: string) {
   const ref = useRef<HTMLElement>(null);
   const prev = useRef(filter);
   useLayoutEffect(() => {
@@ -93,6 +93,32 @@ export function useCascade(filter: string) {
     );
   }, [filter]);
   return ref;
+}
+
+const ENTER_MS = 1500;
+/** Строк на первый экран — с запасом для высокого монитора. */
+const FIRST_ROWS = 18;
+
+/**
+ * Панель раздела. Открыли раздел — показатели и строки выходят по очереди, как
+ * карточки складов (globals.css, data-enter). Потом метка снимается: иначе
+ * строки, вернувшиеся после фильтра или поиска, выезжали бы каждый раз заново.
+ *
+ * limit — сколько строк рисовать: сначала только видимые, остальные следом за
+ * выходом. Сотни строк сразу — это почти секунда паузы после нажатия.
+ */
+export function Panel({ filter, children }: { filter: string; children: (limit: number) => React.ReactNode }) {
+  const ref = useCascade(filter);
+  const [enter, setEnter] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => startTransition(() => setEnter(false)), ENTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <section className="stk-panel" ref={ref} data-enter={enter ? "" : undefined}>
+      {children(enter ? FIRST_ROWS : Infinity)}
+    </section>
+  );
 }
 
 /** Показатели, они же фильтры: повторное нажатие снимает выбор. */
