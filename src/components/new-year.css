@@ -136,10 +136,9 @@
   }
 }
 @media (max-width: 47.99em) {
-  /* карточка занимает весь экран — поезд идёт по её верхнему краю */
+  /* карточка занимает весь экран: поезд не нужен, остаются снег и лес */
   .ny-scene {
     --w: 560px;
-    --h: 42px;
   }
   .ny-scene__land {
     inset: auto 0 0;
@@ -150,19 +149,14 @@
     display: none;
   }
   .ny-scene__run {
-    top: calc(env(safe-area-inset-top, 0px) + 24px);
-    animation-duration: 20s;
-  }
-  /* переключатель языка полупрозрачный: без фона поезд просвечивал бы в нём */
-  .ny-scene + div {
-    border-radius: 10px;
-    background: #1a3a75;
+    display: none;
   }
 }
 
 /* ── Главная ── */
 .ny-banner {
   --h: 66px;
+  container-type: inline-size;
   position: relative;
   height: 124px;
   margin-bottom: 16px;
@@ -189,15 +183,17 @@
   color: #cddaf2;
   font-size: 13.5px;
 }
+/* едет без остановки: въехал справа, проехал всю панель, уехал влево */
 .ny-banner__train {
   position: absolute;
-  right: 92px;
+  left: 100%;
   bottom: 5px;
-  animation: ny-arrive 4.2s cubic-bezier(0.1, 0.65, 0.15, 1) 0.3s backwards;
+  animation: ny-roll 30s linear infinite;
 }
-@keyframes ny-arrive {
-  from {
-    transform: translate3d(calc(100% + 100px), 0, 0);
+@keyframes ny-roll {
+  94%,
+  to {
+    transform: translate3d(calc(-100cqw - 100%), 0, 0);
   }
 }
 @media (max-width: 80em) {
@@ -219,45 +215,8 @@
   .ny-banner__text b {
     font-size: 19px;
   }
-  /* на телефоне у перрона остаются вагоны, локомотив проехал дальше */
   .ny-banner__train {
-    right: 6px;
-  }
-}
-
-/* ── Гирлянда под шапкой ── */
-.ny-garland {
-  position: absolute;
-  top: calc(100% - 6px);
-  left: 0;
-  right: 0;
-  height: 31px;
-  pointer-events: none;
-}
-.ny-garland i {
-  position: absolute;
-  inset: 0;
-  background: url(/ny/garland0.webp) 0 0 / auto 100% repeat-x;
-}
-.ny-garland i:nth-child(n + 2) {
-  background-image: url(/ny/garlandA.webp);
-  animation: ny-glow 2.8s ease-in-out infinite alternate;
-}
-.ny-garland i:nth-child(3) {
-  background-image: url(/ny/garlandB.webp);
-  animation-delay: -2.8s;
-}
-@keyframes ny-glow {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-@media (max-width: 47.99em) {
-  .ny-garland {
-    height: 26px;
+    animation-duration: 20s;
   }
 }
 
@@ -322,9 +281,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ny-snow i,
-  .ny-snow i::before,
-  .ny-garland i,
+  .ny-snow i::before {
+    animation: none !important;
+  }
   .ny-banner__train {
+    right: 20px;
+    left: auto;
     animation: none !important;
   }
   .ny-scene__run {
@@ -333,7 +295,6 @@
   }
 }
 @media print {
-  .ny-garland,
   .ny-banner {
     display: none;
   }

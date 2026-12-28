@@ -5,8 +5,8 @@ import { useEffect, useState } from "react";
 import { newYear, type NewYear } from "@/lib/new-year";
 import { useI18n } from "./I18nProvider";
 
-// Новогоднее оформление: снег, еловая гирлянда и поезд с номером года на
-// вагонах. Картинки (public/ny) отрисованы заранее в Blender, поэтому браузер
+// Новогоднее оформление: снег, колпак на логотипе и поезд с номером года на
+// вагоне. Картинки (public/ny) отрисованы заранее в Blender, поэтому браузер
 // ничего трёхмерного не считает: двигаются только transform и opacity.
 // Всё это украшение: клики проходят насквозь, читалка экрана его не видит.
 
@@ -43,7 +43,7 @@ export function LoginScene() {
   );
 }
 
-/** Главная: сколько дней осталось; поезд подъезжает один раз и стоит. */
+/** Главная: сколько дней осталось; мимо всё время идёт поезд. */
 export function NewYearBanner() {
   const { t } = useI18n();
   const ny = useNewYear();
@@ -59,12 +59,6 @@ export function NewYearBanner() {
       </div>
     </section>
   );
-}
-
-/** Еловая гирлянда под шапкой; два слоя огоньков разгораются по очереди. */
-export function Garland() {
-  if (!useNewYear()) return null;
-  return <div className="ny-garland" aria-hidden="true"><i /><i /><i /></div>;
 }
 
 /** Снег и ночной лес внизу тёмного меню. */

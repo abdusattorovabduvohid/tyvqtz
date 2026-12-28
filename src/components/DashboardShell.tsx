@@ -43,7 +43,7 @@ import { NOTIFICATIONS_UI_ENABLED } from "@/lib/features";
 import { useI18n } from "./I18nProvider";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { Logo } from "./Logo";
-import { Garland, LogoCap, MenuSnow } from "./NewYear";
+import { LogoCap, MenuSnow } from "./NewYear";
 import { pickName } from "@/lib/i18n/translations";
 import { revealDelay, prefersReducedMotion } from "@/lib/anim";
 import { BASE_PAGES, pageVisible } from "@/lib/permissions";
@@ -466,7 +466,6 @@ export function DashboardShell({
             </Menu>
             </Group>
           </Group>
-          <Garland />
         </AppShell.Header>
 
         <AppShell.Navbar
