@@ -270,7 +270,8 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
         }]
       : []),
   ];
-  const upload = canUpload && <MaterialUpload />;
+  const sendTo = telegram?.sendTo ?? null;
+  const upload = canUpload && <MaterialUpload tell={!!sendTo} />;
   const sections = tabs.length > 1 && (
     <SectionTiles tabs={tabs} section={section} onPick={pickSection} label={t("hisobot.title")} />
   );
@@ -279,7 +280,12 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
   if (all && section === "hammasi") {
     return (
       <Page>
-        <Header title={t("hisobot.title")} subtitle={t("all.asOf", { date: dmy(all.asOf) })} action={upload} />
+        <Header title={t("hisobot.title")} subtitle={t("all.asOf", { date: dmy(all.asOf) })} action={
+          <>
+            {sendTo !== null && <TelegramSend recipients={sendTo} what="all" />}
+            {upload}
+          </>
+        } />
         {sections}
         <AllStock data={all} idle={new Map(idle.map((d) => [d.place, d.items.length]))} />
       </Page>
@@ -291,7 +297,12 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
         <Header
           title={t("hisobot.title")}
           subtitle={t("idle.asOf", { date: dmy(idle[0].asOf) })}
-          action={upload}
+          action={
+            <>
+              {sendTo !== null && <TelegramSend recipients={sendTo} what="idle" />}
+              {upload}
+            </>
+          }
         />
         {sections}
         <IdleStock stores={idle} />
@@ -318,7 +329,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
         action={
           <>
             {report.isStock && telegram && <TelegramLink linked={telegram.linked} />}
-            {report.isStock && telegram && telegram.sendTo !== null && <TelegramSend recipients={telegram.sendTo} />}
+            {report.isStock && telegram && telegram.sendTo !== null && <TelegramSend recipients={telegram.sendTo} what="check" />}
             {/* Полного отчёта ещё нет — вкладок тоже, а загрузить его откуда-то надо */}
             {!all && upload}
           </>
@@ -652,7 +663,7 @@ function Header({ title, subtitle, dot, action }: {
           <Text c="gray.7" size="sm">{subtitle}</Text>
         </Group>
       </Stack>
-      <Group gap="sm">{action}</Group>
+      <Group gap="sm" className="stk-actions">{action}</Group>
     </Group>
   );
 }

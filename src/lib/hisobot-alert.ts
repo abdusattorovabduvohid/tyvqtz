@@ -9,6 +9,10 @@
 //   · по кнопке на странице склада (суперадмин) — полная сводка по
 //     последнему отчёту, когда угодно.
 //
+// Отдельно — «Материальный отчёт» (все товары, неликвид и малоликвид): числа
+// идут в утренней сводке, а после загрузки файла или по кнопке — своим
+// сообщением. Тексты — material-message.ts.
+//
 // Списки не обрезаем: директору нужна вся картина, а не «и ещё 83». Если
 // текст не влезает в одно сообщение телеграма, режем его на несколько по
 // границе позиции.
@@ -20,10 +24,12 @@
 // **жирный** — разметка notify.ts → telegramText.
 
 import { prisma } from "./db";
-import { notifyTelegram } from "./notify";
+import { FOLD, notifyTelegram } from "./notify";
 import { can, parsePermissions } from "./permissions";
 import { tashkentDayStart } from "./security-alert";
 import { stockState, type StockState } from "./stock";
+import { loadMaterial } from "./material";
+import { allDraft, idleDraft, materialBlock, newsDraft, type Draft } from "./material-message";
 import type { Cell, Dec, ParsedReport } from "./hisobot";
 
 export type { StockState };
@@ -65,6 +71,8 @@ export interface MessageMeta {
   at: Date | null;
   /** Предыдущий отчёт; null — его нет. */
   prev: { at: Date; count: number } | null;
+  /** Блок про все товары и залежавшиеся — только в полную сводку. */
+  material?: string[];
 }
 
 // Телеграм не принимает сообщения длиннее 4096 символов (считается видимый
@@ -236,12 +244,14 @@ function reportDate(r: ParsedReport): string | null {
 }
 
 // Куски текста → сообщения не длиннее PART_LIMIT. Кусок (позиция) не рвём.
+// Метка свёрнутого списка до телеграма не доходит — в длину не считаем.
+const sizeOf = (s: string) => s.replaceAll(FOLD, "").length;
 function pack(chunks: string[], limit: number): string[] {
   const parts: string[] = [];
   let cur = "";
   for (const c of chunks) {
     const next = cur ? `${cur}\n${c}` : c;
-    if (next.length > limit && cur) {
+    if (sizeOf(next) > limit && cur) {
       parts.push(cur);
       cur = c.replace(/^\n+/, "");
     } else {
@@ -294,7 +304,8 @@ export function buildMessage(
       `🟠 Maksimumdan ortiq: ${c.high}`,
       `🟢 Me’yorida: ${c.ok}`,
       ...(c.none ? [`⚪ Min/maks belgilanmagan: ${c.none}`] : []),
-      ...(c.unknown ? [`⚠️ 1C hisoblay olmadi: ${c.unknown}`] : [])
+      ...(c.unknown ? [`⚠️ 1C hisoblay olmadi: ${c.unknown}`] : []),
+      ...(meta.material ?? [])
     );
   }
 
@@ -339,6 +350,11 @@ export function buildMessage(
     }
   }
 
+  return finish({ title, chunks });
+}
+
+/** Текст → сообщения телеграма: не длиннее лимита и не больше MAX_PARTS. */
+export function finish({ title, chunks }: Draft): { title: string; parts: string[] } {
   let parts = pack(chunks, PART_LIMIT - title.length - 20);
   if (parts.length > MAX_PARTS) {
     parts = parts.slice(0, MAX_PARTS);
@@ -369,7 +385,9 @@ export async function stockRecipients(): Promise<string[]> {
 /** Сообщение, разрезанное на части, — в телеграм по порядку. */
 export async function sendParts(
   userIds: string[],
-  msg: { title: string; parts: string[] }
+  msg: { title: string; parts: string[] },
+  // сразу в «мин/макс»: сводка о нём, а страница открывается на всех товарах
+  url = "/dashboard/hisobot?bolim=nazorat"
 ): Promise<void> {
   const n = msg.parts.length;
   for (let i = 0; i < n; i++) {
@@ -378,8 +396,7 @@ export async function sendParts(
       title: n === 1 ? msg.title : i === 0 ? `${msg.title} (1/${n})` : `${msg.title} (davomi ${i + 1}/${n})`,
       body: msg.parts[i],
       // кнопка «Ochish» — только под последней частью, а не под каждой
-      // и сразу в «мин/макс»: сводка о нём, а страница открывается на всех товарах
-      url: i === n - 1 ? "/dashboard/hisobot?bolim=nazorat" : undefined,
+      url: i === n - 1 ? url : undefined,
       tag: "hisobot",
     });
   }
@@ -404,7 +421,16 @@ async function composeMessage(saved: SavedReport, r: ParsedReport, full: boolean
   const changes = prevItems ? diffItems(prevItems, items) : null;
   const daily = full || !prevRow || prevRow.uploadedAt < tashkentDayStart(saved.uploadedAt);
 
+  // Без этого блока сводка всё равно нужна: сбой в нём её не отменяет.
+  const material = daily
+    ? await loadMaterial().then(materialBlock).catch((err) => {
+        console.error("hisobot alert: material", err);
+        return [];
+      })
+    : [];
+
   return buildMessage(r, items, changes, daily, {
+    material,
     at: saved.fileModifiedAt ?? saved.uploadedAt,
     prev: prevRow
       ? { at: prevRow.fileModifiedAt ?? prevRow.uploadedAt, count: prevItems?.length ?? 0 }
@@ -449,5 +475,26 @@ export async function sendLatestStockSummary(): Promise<{ recipients: number; pa
   const msg = await composeMessage(row, r, true);
   if (!msg) return null;
   await sendParts(ids, msg);
+  return { recipients: ids.length, parts: msg.parts.length };
+}
+
+/**
+ * Сообщение по «Материальному отчёту»: all — все товары, idle — полный
+ * список неликвида и малоликвида, news — после загрузки файлов (числа и что
+ * изменилось). null — таких отчётов ещё не загружали.
+ */
+export async function sendMaterial(
+  what: "all" | "idle" | { full: boolean; period: boolean }
+): Promise<{ recipients: number; parts: number } | null> {
+  const m = await loadMaterial();
+  const draft = what === "all" ? allDraft(m) : what === "idle" ? idleDraft(m) : newsDraft(m, what);
+  if (!draft) return null;
+
+  const ids = await stockRecipients();
+  if (ids.length === 0) return { recipients: 0, parts: 0 };
+
+  const msg = finish(draft);
+  const all = what === "all" || (typeof what === "object" && what.full);
+  await sendParts(ids, msg, `/dashboard/hisobot?bolim=${all ? "hammasi" : "yotgan"}`);
   return { recipients: ids.length, parts: msg.parts.length };
 }

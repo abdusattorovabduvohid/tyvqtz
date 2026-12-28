@@ -2066,6 +2066,17 @@ details[open] > .stk-row .stk-row__arrow {
 /* ─── Склад: движение (выбрано 1–6 из сравнения 28.12.2026) ───
    «Меньше движения» — общим правилом выше и calmMotion() в коде. */
 
+@media (max-width: 48em) {
+  /* «Telegramga yuborish» и «1C faylini yuklash» — в одну строку */
+  .stk-actions {
+    gap: 8px;
+  }
+  .stk-actions .mantine-Button-root {
+    padding-inline: 11px;
+    font-size: 13px;
+  }
+}
+
 /* 1. Синяя подложка раздела переезжает под нажатую плитку */
 .stk-tiles {
   position: relative;

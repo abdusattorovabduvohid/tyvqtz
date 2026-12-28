@@ -93,8 +93,9 @@ export function TelegramLink({ linked }: { linked: boolean }) {
 
 // Сводка по последнему отчёту в телеграм — вручную, когда захочет
 // суперадмин (сама она уходит, когда приходит отчёт из 1С). С
-// подтверждением: сообщение получают все, включая директора.
-export function TelegramSend({ recipients }: { recipients: number }) {
+// подтверждением: сообщение получают все, включая директора. what — о чём:
+// мин/макс, все товары или залежавшиеся (какой раздел открыт).
+export function TelegramSend({ recipients, what }: { recipients: number; what: "check" | "all" | "idle" }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -102,7 +103,11 @@ export function TelegramSend({ recipients }: { recipients: number }) {
   async function send() {
     setBusy(true);
     try {
-      const r = await apiFetch<{ recipients: number }>("/api/hisobot/telegram", { method: "POST" });
+      const r = await apiFetch<{ recipients: number }>("/api/hisobot/telegram", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ what }),
+      });
       notifications.show({ color: "teal", message: t("hisobot.tg.sent", { n: r.recipients }) });
       setOpen(false);
     } catch (e) {
@@ -129,7 +134,7 @@ export function TelegramSend({ recipients }: { recipients: number }) {
       <Popover.Dropdown>
         <Stack gap="sm">
           <Text size="sm">
-            {recipients > 0 ? t("hisobot.tg.sendConfirm", { n: recipients }) : t("hisobot.tg.sendNobody")}
+            {recipients > 0 ? t(`hisobot.tg.confirm.${what}`, { n: recipients }) : t("hisobot.tg.sendNobody")}
           </Text>
           <Group gap="xs" justify="flex-end">
             <Button size="xs" variant="default" disabled={busy} onClick={() => setOpen(false)}>

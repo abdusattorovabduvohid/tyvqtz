@@ -37,8 +37,11 @@ export async function POST(req: Request) {
     } catch {
       // битая кодировка — оставляем имя по умолчанию
     }
-    await saveMaterial(fileName, parsed);
-    return NextResponse.json({ ok: true, kind: parsed.kind, count: parsed.count });
+    const fresh = await saveMaterial(fileName, parsed);
+    // Телеграм — отдельным запросом, когда загружены все выбранные файлы
+    // (MaterialUpload): иначе три файла — три сообщения, а по одному
+    // трёхмесячному отчёту неликвид ушёл бы как малоликвид.
+    return NextResponse.json({ ok: true, kind: parsed.kind, count: parsed.count, fresh });
   } catch (err) {
     return handleError(err);
   }

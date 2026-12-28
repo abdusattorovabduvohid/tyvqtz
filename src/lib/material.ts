@@ -18,6 +18,7 @@ import { toCell, withoutDrawings, type Cell } from "./hisobot";
 import type { AllItem, AllStock } from "./all-stock";
 import type { IdleItem, IdleStock } from "./idle-stock";
 import type { PlaceKind } from "./stock";
+import type { Material } from "./material-message";
 
 type Kind = "full" | "period";
 
@@ -204,9 +205,10 @@ export async function parseMaterial(buf: Buffer): Promise<ParsedMaterial | null>
 
 // ─── Хранение ───
 
-export async function saveMaterial(fileName: string, m: ParsedMaterial): Promise<void> {
+/** true — такого отчёта ещё не было; false — перезаписали тот же самый. */
+export async function saveMaterial(fileName: string, m: ParsedMaterial): Promise<boolean> {
   const same = { kind: m.kind, scope: m.scope, dateFrom: m.dateFrom, dateTo: m.dateTo };
-  await prisma.$transaction([
+  const [replaced] = await prisma.$transaction([
     // Тот же отчёт загрузили ещё раз — заменяем, а не копим копии.
     prisma.materialReport.deleteMany({ where: same }),
     prisma.materialReport.create({
@@ -217,9 +219,10 @@ export async function saveMaterial(fileName: string, m: ParsedMaterial): Promise
       where: { kind: m.kind, uploadedAt: { lt: new Date(Date.now() - KEEP_DAYS * 24 * 3600_000) } },
     }),
   ]);
+  return replaced.count === 0;
 }
 
-export async function loadMaterial(): Promise<{ all: AllStock | null; idle: IdleStock[] }> {
+export async function loadMaterial(): Promise<Material> {
   const [full, periods] = await Promise.all([
     prisma.materialReport.findFirst({
       where: { kind: "full" },
@@ -232,13 +235,14 @@ export async function loadMaterial(): Promise<{ all: AllStock | null; idle: Idle
     }),
   ]);
   const all = full ? { asOf: full.dateTo, ...(full.data as unknown as FullData) } : null;
-  return {
-    all,
-    idle: buildIdle(
-      periods.map((p) => ({ from: p.dateFrom, to: p.dateTo, lots: (p.data as unknown as { lots: Lot[] }).lots })),
-      all
-    ),
-  };
+  const reports = periods.map((p) => ({
+    from: p.dateFrom, to: p.dateTo, lots: (p.data as unknown as { lots: Lot[] }).lots,
+  }));
+  const idle = buildIdle(reports, all);
+  // Прошлое состояние: те же отчёты без самых свежих — у каждого склада своих.
+  const asOf = new Map(idle.map((d) => [d.place, d.asOf]));
+  const older = reports.map((r) => ({ ...r, lots: r.lots.filter((l) => r.to < (asOf.get(l.place) ?? "")) }));
+  return { all, idle, prevIdle: buildIdle(older, null) };
 }
 
 /**

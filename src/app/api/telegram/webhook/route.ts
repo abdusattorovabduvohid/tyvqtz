@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { telegramSend } from "@/lib/notify";
 import { NOTIFICATIONS_ENABLED } from "@/lib/features";
 import { setArchiveChat } from "@/lib/photo-archive";
+import { handleBroadcast } from "@/lib/tg-broadcast";
 
 // Вебхук телеграм-бота. Телеграм сам стучится сюда на каждое сообщение.
 //
@@ -10,9 +11,10 @@ import { setArchiveChat } from "@/lib/photo-archive";
 // в заголовке X-Telegram-Bot-Api-Secret-Token — сверяем его. Без секрета
 // (TELEGRAM_WEBHOOK_SECRET не задан) вебхук просто не работает.
 //
-// Понимает две команды:
+// Понимает команды:
 //   /start <код> — привязать этот чат к сотруднику (код берётся на сайте)
 //   /stop        — отвязать
+//   /xabar       — объявление всем, только суперадмин (lib/tg-broadcast.ts)
 //   /arxiv       — (в группе, только суперадмин) сделать группу архивом фотоотчётов;
 //                  то же делает ссылка t.me/<бот>?startgroup=arxiv: телеграм
 //                  добавляет бота в группу и сам шлёт там «/start@<бот> arxiv»
@@ -37,6 +39,11 @@ export async function POST(req: Request) {
 
     const chat = String(chatId);
     const tgUser = msg?.from?.username ? `@${msg.from.username}` : null;
+
+    // Правка старого сообщения — не новая команда: разослать по ней нельзя.
+    if (update?.message && (await handleBroadcast(chat, text, msg.chat.type === "private"))) {
+      return NextResponse.json({ ok: true });
+    }
 
     const arxivCmd = text.startsWith("/arxiv") || /^\/start(@\w+)?\s+arxiv$/i.test(text);
 
@@ -117,7 +124,7 @@ export async function POST(req: Request) {
     if (text.startsWith("/help") || text.startsWith("/id")) {
       await telegramSend(
         chat,
-        `Chat id: <code>${chat}</code>\n\n/start &lt;kod&gt; — ulash\n/stop — o‘chirish`
+        `Chat id: <code>${chat}</code>\n\n/start &lt;kod&gt; — ulash\n/stop — o‘chirish\n/xabar — hammaga xabar (superadmin)`
       );
     }
 

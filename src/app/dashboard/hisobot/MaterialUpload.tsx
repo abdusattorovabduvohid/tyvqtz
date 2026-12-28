@@ -8,8 +8,11 @@ import { IconUpload } from "@tabler/icons-react";
 import { apiFetch, errorText } from "@/lib/client";
 import { useI18n } from "@/components/I18nProvider";
 
-/** Загрузка «Материального отчёта» 1С; можно выбрать сразу несколько файлов. */
-export function MaterialUpload() {
+/**
+ * Загрузка «Материального отчёта» 1С; можно выбрать сразу несколько файлов.
+ * tell — после загрузки новых отчётов сообщить в телеграм, одним сообщением.
+ */
+export function MaterialUpload({ tell }: { tell: boolean }) {
   const { t } = useI18n();
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
@@ -18,22 +21,37 @@ export function MaterialUpload() {
   async function send(files: File[]) {
     setBusy(true);
     let done = 0;
+    const fresh = new Set<string>();
     // По одному: ошибка в одном файле не должна отменять остальные.
     for (const f of files) {
       try {
-        const r = await apiFetch<{ kind: "full" | "period"; count: number }>("/api/hisobot/material", {
+        const r = await apiFetch<{ kind: "full" | "period"; count: number; fresh: boolean }>("/api/hisobot/material", {
           method: "POST",
           headers: { "Content-Type": "application/octet-stream", "x-file-name": encodeURIComponent(f.name) },
           body: f,
         });
         done++;
+        if (r.fresh) fresh.add(r.kind);
         notifications.show({ color: "teal", title: f.name, message: t(`mat.done.${r.kind}`, { n: r.count }) });
       } catch (e) {
         notifications.show({ color: "red", title: f.name, message: errorText(e), autoClose: 10_000 });
       }
     }
-    setBusy(false);
     if (done) router.refresh();
+    // Тот же файл ещё раз — новостей нет, никого не беспокоим.
+    if (tell && fresh.size) {
+      try {
+        const r = await apiFetch<{ recipients: number }>("/api/hisobot/telegram", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ what: "news", kinds: [...fresh] }),
+        });
+        notifications.show({ color: "teal", message: t("hisobot.tg.sent", { n: r.recipients }) });
+      } catch (e) {
+        notifications.show({ color: "red", title: "Telegram", message: errorText(e), autoClose: 10_000 });
+      }
+    }
+    setBusy(false);
   }
 
   return (

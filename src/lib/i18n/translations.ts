@@ -167,11 +167,13 @@ const ru: Dict = {
   "hisobot.tg.link": "Получать в Telegram",
   "hisobot.tg.linked": "Сводка приходит в Telegram",
   "hisobot.tg.linkedHint":
-    "Когда приходит новый отчёт, бот пишет, что закончилось, ушло ниже минимума или выше максимума. Отключить — команда /stop в боте.",
+    "Когда приходит новый отчёт, бот пишет, что закончилось, ушло ниже минимума или выше максимума, и сколько неликвида. Отключить — команда /stop в боте.",
   "hisobot.tg.howto":
     "В Telegram откроется бот — нажмите «Start». Потом вернитесь сюда.",
   "hisobot.tg.send": "Отправить в Telegram",
-  "hisobot.tg.sendConfirm": "Сводка по последнему отчёту уйдёт в Telegram: {n} чел.",
+  "hisobot.tg.confirm.check": "Сводка мин./макс. по последнему отчёту уйдёт в Telegram: {n} чел.",
+  "hisobot.tg.confirm.all": "Сводка по всем товарам и складам уйдёт в Telegram: {n} чел.",
+  "hisobot.tg.confirm.idle": "Полный список неликвида и малоликвида уйдёт в Telegram: {n} чел.",
   "hisobot.tg.sendNobody": "Telegram пока никто не подключил — отправлять некому.",
   "hisobot.tg.sendGo": "Отправить",
   "hisobot.tg.sent": "Отправлено в Telegram: {n} чел.",
@@ -932,11 +934,13 @@ const uz: Dict = {
   "hisobot.tg.link": "Telegramda olish",
   "hisobot.tg.linked": "Telegramga keladi",
   "hisobot.tg.linkedHint":
-    "Yangi hisobot kelganda bot nima tugagani, minimumdan kam yoki maksimumdan oshganini yozadi. O‘chirish — botga /stop yozing.",
+    "Yangi hisobot kelganda bot nima tugagani, minimumdan kam yoki maksimumdan oshganini va qancha nelikvid borligini yozadi. O‘chirish — botga /stop yozing.",
   "hisobot.tg.howto":
     "Telegramda bot ochiladi — «Start» ni bosing. Keyin shu sahifaga qayting.",
   "hisobot.tg.send": "Telegramga yuborish",
-  "hisobot.tg.sendConfirm": "Oxirgi hisobot bo‘yicha xabar Telegramga yuboriladi: {n} kishiga.",
+  "hisobot.tg.confirm.check": "Min/maks bo‘yicha oxirgi hisobot Telegramga yuboriladi: {n} kishiga.",
+  "hisobot.tg.confirm.all": "Barcha tovarlar va omborlar bo‘yicha xabar Telegramga yuboriladi: {n} kishiga.",
+  "hisobot.tg.confirm.idle": "Nelikvid va malolikvidning to‘liq ro‘yxati Telegramga yuboriladi: {n} kishiga.",
   "hisobot.tg.sendNobody": "Telegramni hali hech kim ulamagan — yuboradigan odam yo‘q.",
   "hisobot.tg.sendGo": "Yuborish",
   "hisobot.tg.sent": "Telegramga yuborildi: {n} kishiga.",

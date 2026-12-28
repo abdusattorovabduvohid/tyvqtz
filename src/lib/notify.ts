@@ -251,7 +251,8 @@ function esc(s: string): string {
 export async function telegramSend(
   chatId: string,
   text: string,
-  opts: { url?: string; buttonText?: string } = {}
+  // keyboard — кнопки под полем ввода (по строкам); null — убрать их
+  opts: { url?: string; buttonText?: string; keyboard?: string[][] | null } = {}
 ): Promise<boolean> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return false;
@@ -267,6 +268,13 @@ export async function telegramSend(
     body.reply_markup = {
       inline_keyboard: [[{ text: opts.buttonText || "Ochish", url: link }]],
     };
+  } else if (opts.keyboard) {
+    body.reply_markup = {
+      keyboard: opts.keyboard.map((line) => line.map((text) => ({ text }))),
+      resize_keyboard: true,
+    };
+  } else if (opts.keyboard === null) {
+    body.reply_markup = { remove_keyboard: true };
   }
 
   try {
@@ -445,8 +453,19 @@ function bold(s: string): string {
   return s.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
 }
 
-function telegramText(payload: NotifyPayload): string {
-  return `<b>${esc(payload.title)}</b>\n${bold(esc(payload.body))}`;
+/**
+ * Строки с этой чертой в начале — длинный список: в телеграме он свёрнут до
+ * трёх строк и раскрывается нажатием. Старые клиенты покажут обычную цитату.
+ */
+export const FOLD = "┃";
+function folded(s: string): string {
+  return s.replace(new RegExp(`(?:^${FOLD}[^\\n]*(?:\\n|$(?![^])))+`, "gm"), (rows) =>
+    `<blockquote expandable>${rows.replace(/\n$/, "").replaceAll(FOLD, "")}</blockquote>`
+  );
+}
+
+export function telegramText(payload: NotifyPayload): string {
+  return `<b>${esc(payload.title)}</b>\n${folded(bold(esc(payload.body)))}`;
 }
 
 async function sendTelegram(userIds: string[], payload: NotifyPayload) {
@@ -457,15 +476,29 @@ async function sendTelegram(userIds: string[], payload: NotifyPayload) {
     select: { id: true, telegramChatId: true },
   });
 
-  await Promise.allSettled(
-    users.map(async (u) => {
-      const chat = u.telegramChatId as string;
-      const ok = await telegramSend(chat, telegramText(payload), {
-        url: payload.url,
-      });
-      if (!ok) await enqueue("telegram", chat, u.id, payload, "send failed");
-    })
-  );
+  await sendToChats(users.map((u) => ({ userId: u.id, chat: u.telegramChatId as string })), payload);
+}
+
+// Телеграм пускает около 30 сообщений в секунду на бота — берём с запасом.
+const CHAT_BATCH = 20;
+
+/** Одно сообщение многим; не дошло — в очередь повторов. Сколько дошло сразу. */
+export async function sendToChats(
+  to: { userId: string; chat: string }[],
+  payload: NotifyPayload
+): Promise<number> {
+  let sent = 0;
+  for (let i = 0; i < to.length; i += CHAT_BATCH) {
+    if (i > 0) await new Promise((r) => setTimeout(r, 1000));
+    await Promise.allSettled(
+      to.slice(i, i + CHAT_BATCH).map(async ({ userId, chat }) => {
+        const ok = await telegramSend(chat, telegramText(payload), { url: payload.url });
+        if (ok) sent++;
+        else await enqueue("telegram", chat, userId, payload, "send failed");
+      })
+    );
+  }
+  return sent;
 }
 
 // Общий чат/группа завода — дублируем туда всё, если задан TELEGRAM_GROUP_CHAT_ID.
