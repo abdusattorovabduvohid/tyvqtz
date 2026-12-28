@@ -378,7 +378,8 @@ export async function sendParts(
       title: n === 1 ? msg.title : i === 0 ? `${msg.title} (1/${n})` : `${msg.title} (davomi ${i + 1}/${n})`,
       body: msg.parts[i],
       // кнопка «Ochish» — только под последней частью, а не под каждой
-      url: i === n - 1 ? "/dashboard/hisobot" : undefined,
+      // и сразу в «мин/макс»: сводка о нём, а страница открывается на всех товарах
+      url: i === n - 1 ? "/dashboard/hisobot?bolim=nazorat" : undefined,
       tag: "hisobot",
     });
   }
