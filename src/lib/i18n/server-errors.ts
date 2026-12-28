@@ -10,6 +10,9 @@ import type { Lang } from "./translations";
 //
 // Добавили новую ApiError — допишите её сюда парой [рус, узб].
 const PAIRS: [ru: string, uz: string][] = [
+  ["Это не «Материальный отчет»", "Bu «Материальный отчет» fayli emas"],
+  ["Это не файл .xlsx", "Bu .xlsx fayl emas"],
+  ["Файл больше 4 МБ", "Fayl 4 MB dan katta"],
   ["Недостаточно прав", "Ruxsatingiz yetarli emas"],
   ["Не авторизован", "Sessiya tugadi, tizimga qayta kiring"],
   ["Неверный логин или пароль", "Login yoki parol noto‘g‘ri"],

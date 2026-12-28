@@ -450,6 +450,23 @@ model StockReport {
   @@index([uploadedAt])
 }
 
+// «Материальный отчёт» 1С: за день — все товары завода, за период — что не
+// двигалось. Загружает суперадмин со страницы склада. Формат data — в
+// lib/material.ts. Даты — строками YYYY-MM-DD: это календарные дни отчёта,
+// часовой пояс к ним не относится.
+model MaterialReport {
+  id         String   @id @default(cuid())
+  kind       String // full | period
+  scope      String   @default("") // отбор по складам из шапки; пусто — все
+  dateFrom   String
+  dateTo     String
+  fileName   String
+  uploadedAt DateTime @default(now())
+  data       Json
+
+  @@index([kind, dateTo])
+}
+
 // ──────────────────────────── Фотоотчёты ────────────────────────────
 
 // Фотоотчёт о сделанной работе (раздел «Rasm hisoboti»). С позициями вагона

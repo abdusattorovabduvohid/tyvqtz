@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { loadLatestReport } from "@/lib/hisobot";
+import { loadMaterial } from "@/lib/material";
 import { prisma } from "@/lib/db";
 import { telegramEnabled } from "@/lib/notify";
 import { stockRecipients } from "@/lib/hisobot-alert";
@@ -13,7 +14,7 @@ import { HisobotClient } from "./HisobotClient";
 export const dynamic = "force-dynamic";
 
 export default async function HisobotPage({ searchParams }: {
-  searchParams: Promise<{ ombor?: string | string[] }>;
+  searchParams: Promise<{ ombor?: string | string[]; bolim?: string | string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
@@ -23,8 +24,9 @@ export default async function HisobotPage({ searchParams }: {
   // Отправить сводку вручную может только суперадмин — ему же покажем,
   // скольким людям она уйдёт.
   const canSend = tg && user.role.isSuperAdmin;
-  const [report, me, recipients] = await Promise.all([
+  const [report, material, me, recipients] = await Promise.all([
     loadLatestReport(),
+    loadMaterial(),
     prisma.user.findUnique({ where: { id: user.id }, select: { telegramChatId: true } }),
     canSend ? stockRecipients() : null,
   ]);
@@ -41,8 +43,27 @@ export default async function HisobotPage({ searchParams }: {
 
   // Выбранный склад (?ombor=38) — чтобы ссылка открывала сразу его.
   // Неизвестное имя страница просто проигнорирует.
-  const { ombor } = await searchParams;
+  const { ombor, bolim } = await searchParams;
   const initialPlace = typeof ombor === "string" ? ombor : null;
 
-  return <HisobotClient report={report} isToday={isToday} telegram={telegram} initialPlace={initialPlace} />;
+  // Раздел: из адреса; ссылка на склад (?ombor=…) ведёт в контроль запасов;
+  // иначе — все товары, если такой отчёт уже загружен.
+  const { all, idle } = material;
+  const section =
+    bolim === "yotgan" && idle.length ? "yotgan"
+    : bolim === "nazorat" || initialPlace || !all ? "nazorat"
+    : "hammasi";
+
+  return (
+    <HisobotClient
+      report={report}
+      isToday={isToday}
+      telegram={telegram}
+      initialPlace={initialPlace}
+      all={all}
+      idle={idle}
+      initialSection={section}
+      canUpload={user.role.isSuperAdmin}
+    />
+  );
 }

@@ -82,7 +82,7 @@ const hasNumber = (row: Cell[]) => row.some((v) => typeof v === "number");
 const round = (n: number) => Math.round(n * 1e9) / 1e9;
 
 // Значение ячейки ExcelJS → строка, число или пусто.
-function toCell(v: ExcelJS.CellValue): Cell {
+export function toCell(v: ExcelJS.CellValue): Cell {
   if (v === null || v === undefined) return null;
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
   if (typeof v === "string") {
@@ -122,7 +122,7 @@ const EMPTY_DRAWING =
   '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"' +
   ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"/>';
 
-async function withoutDrawings(buf: Buffer): Promise<Buffer> {
+export async function withoutDrawings(buf: Buffer): Promise<Buffer> {
   const zip = await JSZip.loadAsync(buf);
   const drawings = Object.keys(zip.files).filter((n) =>
     /^xl\/drawings\/drawing\d+\.xml$/.test(n)

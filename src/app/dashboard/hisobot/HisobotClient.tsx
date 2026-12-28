@@ -27,6 +27,11 @@ import type { Cell, Dec, Report } from "@/lib/hisobot";
 import { holds, isErr, placesOf, stockState, type Place } from "@/lib/stock";
 import { TelegramLink, TelegramSend } from "./TelegramLink";
 import { PlaceTabs, type PlaceTab } from "./PlaceTabs";
+import { IdleStock } from "./IdleStock";
+import { AllStock } from "./AllStock";
+import { MaterialUpload } from "./MaterialUpload";
+import type { AllStock as AllData } from "@/lib/all-stock";
+import { dmy, type IdleStock as IdleData } from "@/lib/idle-stock";
 
 // Тысячи строк на слабом телефоне рисуются секундами. Показываем первые
 // LIMIT, остальное — через поиск.
@@ -56,6 +61,8 @@ const C = {
 type Status = "low" | "ok" | "high" | "unknown";
 type Filter = "all" | Status;
 type View = "compact" | "full";
+/** Разделы страницы; в адресе — ?bolim=… */
+export type Section = "hammasi" | "nazorat" | "yotgan";
 
 const STATUS_COLOR: Record<Status, string> = { low: C.low, ok: C.ok, high: C.high, unknown: C.unknown };
 // Счётчики сводки. «Неизвестно» — не счётчик, а отдельная плашка под ней.
@@ -118,7 +125,7 @@ type T = (key: string, params?: Record<string, string | number>) => string;
 
 // ─── Страница ───
 
-export function HisobotClient({ report, isToday, telegram, initialPlace }: {
+export function HisobotClient({ report, isToday, telegram, initialPlace, idle, all, initialSection, canUpload }: {
   report: Report | null;
   isToday: boolean;
   /**
@@ -129,12 +136,20 @@ export function HisobotClient({ report, isToday, telegram, initialPlace }: {
   telegram: { linked: boolean; sendTo: number | null } | null;
   /** Место хранения из адреса страницы (?ombor=…). */
   initialPlace: string | null;
+  /** Залежавшиеся по складам; пусто — отчёта за период нет, вкладку не показываем. */
+  idle: IdleData[];
+  /** Все товары завода; null — полного отчёта нет, вкладку не показываем. */
+  all: AllData | null;
+  initialSection: Section;
+  /** Кнопка загрузки файла 1С — только у суперадмина. */
+  canUpload: boolean;
 }) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [view, setView] = useState<View>(report?.isStock ? "compact" : "full");
   const [open, setOpen] = useState<Set<number>>(() => new Set());
+  const [section, setSection] = useState<Section>(initialSection);
 
   const statuses = useMemo<Status[]>(
     () => (report?.isStock ? report.rows.map((row) => statusOf(row, report.roles)) : []),
@@ -235,6 +250,55 @@ export function HisobotClient({ report, isToday, telegram, initialPlace }: {
     window.history.replaceState(window.history.state, "", url);
   };
 
+  const pickSection = (next: Section) => {
+    setSection(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("bolim", next);
+    window.history.replaceState(window.history.state, "", url);
+  };
+  const tabs: { key: Section; label: string; n: number }[] = [
+    ...(all ? [{ key: "hammasi" as const, label: t("all.title"), n: all.items.length }] : []),
+    { key: "nazorat", label: t("hisobot.section.stock"), n: report.rows.length },
+    ...(idle.length
+      ? [{ key: "yotgan" as const, label: t("idle.title"), n: idle.reduce((n, d) => n + d.items.length, 0) }]
+      : []),
+  ];
+  const upload = canUpload && <MaterialUpload />;
+  const sections = tabs.length > 1 && (
+    <div className="stock-sections" role="group" aria-label={t("hisobot.title")}>
+      {tabs.map((s) => (
+        <button key={s.key} type="button" aria-pressed={section === s.key} onClick={() => pickSection(s.key)}>
+          {s.label}
+          <span>{s.n.toLocaleString("ru-RU")}</span>
+        </button>
+      ))}
+    </div>
+  );
+
+  // У этих разделов своя дата: свежесть ежедневной проверки к ним не относится.
+  if (all && section === "hammasi") {
+    return (
+      <Page>
+        <Header title={t("hisobot.title")} subtitle={t("all.asOf", { date: dmy(all.asOf) })} action={upload} />
+        {sections}
+        <AllStock data={all} />
+      </Page>
+    );
+  }
+  if (idle.length && section === "yotgan") {
+    return (
+      <Page>
+        <Header
+          title={t("hisobot.title")}
+          subtitle={t("idle.asOf", { date: dmy(idle[0].asOf) })}
+          action={upload}
+        />
+        {sections}
+        <IdleStock stores={idle} />
+      </Page>
+    );
+  }
+
   /** Общий остаток: число или прочерк, если 1С его не посчитала. */
   const restText = (i: number) => {
     const v = report.rows[i][roles.rest];
@@ -252,6 +316,10 @@ export function HisobotClient({ report, isToday, telegram, initialPlace }: {
         }
         freshSub={isToday ? undefined : t("hisobot.lastAt", { date: dateTimeFmt.format(asOf) })}
       />
+
+      {sections}
+      {/* Полного отчёта ещё нет — вкладок тоже, а загрузить его откуда-то надо */}
+      {!all && upload && <Box mb="md">{upload}</Box>}
 
       {report.isStock && places.length > 0 && (
         <PlaceTabs
@@ -638,8 +706,9 @@ export function HisobotClient({ report, isToday, telegram, initialPlace }: {
 // ─── Детали ───
 
 /** Шапка как у остальных страниц; справа — свежесть данных. */
-function Header({ title, subtitle, fresh, freshText, freshSub }: {
+function Header({ title, subtitle, fresh, freshText, freshSub, action }: {
   title: string; subtitle: string; fresh?: boolean; freshText?: string; freshSub?: string;
+  action?: React.ReactNode;
 }) {
   return (
     <Group justify="space-between" align="flex-end" mb="lg" gap="sm">
@@ -659,6 +728,7 @@ function Header({ title, subtitle, fresh, freshText, freshSub }: {
           </Box>
         </Group>
       )}
+      {action}
     </Group>
   );
 }

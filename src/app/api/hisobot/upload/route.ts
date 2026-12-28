@@ -1,6 +1,7 @@
 import { NextResponse, after } from "next/server";
 import { isValidUploadKey, parseReport, saveReport } from "@/lib/hisobot";
 import { alertStockReport } from "@/lib/hisobot-alert";
+import { parseMaterial, saveMaterial } from "@/lib/material";
 
 // Приём отчёта склада из 1С.
 //
@@ -40,15 +41,6 @@ export async function POST(req: Request) {
   // HTML-страница вместо файла сюда не пройдут.
   if (buf[0] !== 0x50 || buf[1] !== 0x4b) return fail(400, "Bu .xlsx fayl emas");
 
-  let parsed;
-  try {
-    parsed = await parseReport(buf);
-  } catch (err) {
-    console.error("hisobot parse failed", err);
-    const msg = err instanceof Error ? err.message : "";
-    return fail(422, `Faylni o'qib bo'lmadi${msg ? `: ${msg}` : ""}`);
-  }
-
   // Имя и время файла скрипт кладёт в заголовки. Имя — в URL-кодировке:
   // заголовки HTTP не переносят кириллицу.
   let fileName = "hisobot.xlsx";
@@ -58,6 +50,28 @@ export async function POST(req: Request) {
   } catch {
     // битая кодировка — оставляем имя по умолчанию
   }
+  // В ту же папку могли сохранить «Материальный отчёт»: у него свои разделы.
+  // Без этой проверки он встал бы на место «Проверки запасов».
+  try {
+    const material = await parseMaterial(buf);
+    if (material) {
+      await saveMaterial(fileName, material);
+      return NextResponse.json({ ok: true, rows: material.count });
+    }
+  } catch (err) {
+    console.error("material upload failed", err);
+    return fail(422, `Faylni o'qib bo'lmadi${err instanceof Error ? `: ${err.message}` : ""}`);
+  }
+
+  let parsed;
+  try {
+    parsed = await parseReport(buf);
+  } catch (err) {
+    console.error("hisobot parse failed", err);
+    const msg = err instanceof Error ? err.message : "";
+    return fail(422, `Faylni o'qib bo'lmadi${msg ? `: ${msg}` : ""}`);
+  }
+
   const modRaw = req.headers.get("x-file-modified");
   const mod = modRaw ? new Date(modRaw) : null;
 
