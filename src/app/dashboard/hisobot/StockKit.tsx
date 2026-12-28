@@ -1,8 +1,10 @@
 "use client";
 
+import { startTransition, useLayoutEffect, useOptimistic, useRef, useState } from "react";
 import { Group, SegmentedControl, Select, Text, TextInput, Tooltip } from "@mantine/core";
 import { IconBuildingWarehouse, IconSearch } from "@tabler/icons-react";
 import { useI18n } from "@/components/I18nProvider";
+import { calmMotion } from "@/components/useCountUp";
 import type { PlaceKind } from "@/lib/stock";
 
 // Общие части трёх разделов склада. Раскладка у всех одна: панель, в ней
@@ -18,18 +20,98 @@ export interface Stat {
   hint?: string;
 }
 
+/**
+ * Выбор, который виден сразу, а тяжёлая таблица под ним рисуется отложенно:
+ * иначе кнопка «залипает», пока не готовы сотни строк. shown — что показать
+ * нажатым до ответа, если это не сам ключ (повторное нажатие снимает фильтр).
+ */
+export function usePick<K extends string>(value: K, onChange: (key: K) => void) {
+  const [now, setNow] = useOptimistic(value);
+  const pick = (key: K, shown: K = key) =>
+    startTransition(() => {
+      setNow(shown);
+      onChange(key);
+    });
+  return [now, pick] as const;
+}
+
+/**
+ * Подложка, которая переезжает под нажатую кнопку группы. Пока она не
+ * измерена (сервер, первый кадр), кнопка красит себя сама: data-slide нет.
+ * Двигаем через transform: он идёт плавно, даже пока рисуется большая таблица.
+ */
+export function useSlide(active: string) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<React.CSSProperties | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = (jump = false) => {
+      const b = el.querySelector<HTMLElement>('button[aria-pressed="true"]');
+      setBox(b ? {
+        transform: `translate(${b.offsetLeft}px, ${b.offsetTop}px)`, width: b.offsetWidth, height: b.offsetHeight,
+        // Повернули телефон: переезд со старого места на миг вылез бы за экран.
+        ...(jump && { transition: "none" }),
+      } : null);
+    };
+    measure();
+    let width = el.offsetWidth;
+    const watch = new ResizeObserver(() => {
+      if (el.offsetWidth === width) return;
+      width = el.offsetWidth;
+      measure(true);
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [active]);
+  return { ref, box };
+}
+
+const ROWS = ".stk-list > *:not(.stk-head), .stk-check tbody > tr, .stk-grid tbody > tr, .stk-phone > *";
+
+/**
+ * После смены фильтра верхние строки выходят одна за другой. Анимируем то,
+ * что уже нарисовано, а не пересоздаём таблицу: сотни строк — это долго.
+ */
+export function useCascade(filter: string) {
+  const ref = useRef<HTMLElement>(null);
+  const prev = useRef(filter);
+  useLayoutEffect(() => {
+    if (prev.current === filter) return;
+    prev.current = filter;
+    if (!ref.current || calmMotion()) return;
+    const rows: HTMLElement[] = [];
+    for (const r of ref.current.querySelectorAll<HTMLElement>(ROWS)) {
+      if (r.offsetParent) rows.push(r);
+      if (rows.length === 14) break;
+    }
+    rows.forEach((r, i) =>
+      r.animate(
+        [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }],
+        { duration: 320, delay: i * 30, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }
+      )
+    );
+  }, [filter]);
+  return ref;
+}
+
 /** Показатели, они же фильтры: повторное нажатие снимает выбор. */
 export function Stats({ items, value, onChange }: {
   items: Stat[]; value: string; onChange: (key: string) => void;
 }) {
+  // Кнопка отвечает сразу, таблица перерисовывается следом (см. usePick).
+  const [now, pick] = usePick(value, onChange);
+  const { ref, box } = useSlide(now);
+  const line = items.find((s) => s.key === now)?.color;
   return (
-    <div className="stk-stats" data-n={items.length}>
+    <div className="stk-stats" data-n={items.length} ref={ref} data-slide={box ? "" : undefined}>
       {items.map((s) => (
         <Tooltip key={s.key} label={s.hint} disabled={!s.hint} withArrow multiline w={280}>
           <button
             type="button"
             style={s.color ? ({ "--c": s.color } as React.CSSProperties) : undefined}
-            aria-pressed={value === s.key} onClick={() => onChange(s.key)}
+            aria-pressed={now === s.key}
+            onClick={() => pick(s.key, s.key === now ? items[0].key : s.key)}
           >
             <span>
               {s.color && <i style={{ background: s.color }} />}
@@ -39,6 +121,7 @@ export function Stats({ items, value, onChange }: {
           </button>
         </Tooltip>
       ))}
+      {box && <em className="stk-stats__line" style={{ ...box, ...(line && { "--c": line }) } as React.CSSProperties} />}
     </div>
   );
 }

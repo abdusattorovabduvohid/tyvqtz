@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Card, Text, Box, Tooltip } from "@mantine/core";
 import { useI18n } from "./I18nProvider";
+import { useCountUp } from "./useCountUp";
 import { revealDelay } from "@/lib/anim";
 import type { WagonSeries } from "@/lib/dashboard";
 
@@ -22,34 +22,8 @@ const ITEMS = [
   { key: "blocked", hex: "#dc2626" },
 ] as const;
 
-const COUNT_UP_MS = 700;
-
-// Число «набегает» от нуля — оживляет строку при загрузке страницы.
-// Считаем сами, кадр за кадром: ради одного этого эффекта тянуть в бандл
-// анимационную библиотеку не стоит.
-//
-// Начальное состояние — сразу итог: в серверной разметке стоит настоящее
-// число, и до гидратации панель показывает правду, а не ноль.
 function CountUp({ value, color }: { value: number; color: string }) {
-  const [n, setN] = useState(value);
-
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setN(value);
-      return;
-    }
-    let frame = 0;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const p = Math.min(1, (now - start) / COUNT_UP_MS);
-      // easeOutCubic — резкий старт, мягкая остановка
-      setN(Math.round(value * (1 - (1 - p) ** 3)));
-      if (p < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [value]);
-
+  const n = useCountUp(value);
   return (
     <Text fw={800} size="26px" c={color} lh={1}>
       {n}

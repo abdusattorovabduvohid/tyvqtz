@@ -6,7 +6,7 @@ import { useI18n } from "@/components/I18nProvider";
 import {
   DEAD_MONTHS, idleQty, itemClass, oldest, SLOW_MONTHS, sinceMonth, type IdleClass, type IdleStock as Data,
 } from "@/lib/idle-stock";
-import { GridTable, Stats, Toolbar, type StockView } from "./StockKit";
+import { GridTable, Stats, Toolbar, useCascade, type StockView } from "./StockKit";
 
 const fmt = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 3 });
 const TONE: Record<IdleClass, string> = { dead: "#b42318", slow: "#b45309", recent: "#64748b" };
@@ -22,6 +22,7 @@ export function IdleStock({ stores }: { stores: Data[] }) {
   const data = stores.find((d) => d.place === place) ?? stores[0];
   const [query, setQuery] = useState("");
   const [only, setOnly] = useState<IdleClass | null>(null);
+  const panel = useCascade(only ?? "all");
   const [view, setView] = useState<StockView>("compact");
   const since = (iso: string) => {
     const s = t("idle.since", { month: sinceMonth(iso, data.asOf, lang) });
@@ -42,7 +43,7 @@ export function IdleStock({ stores }: { stores: Data[] }) {
   );
 
   return (
-    <section className="stk-panel">
+    <section className="stk-panel" ref={panel}>
       <Stats
         items={[
           { key: "all", value: items.length, label: t("idle.all") },

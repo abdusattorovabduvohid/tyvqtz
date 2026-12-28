@@ -11,6 +11,7 @@ import {
   Title,
   Tooltip,
 } from "@mantine/core";
+import { useMediaQuery } from "@mantine/hooks";
 import {
   IconChevronDown,
   IconClockPause,
@@ -22,8 +23,9 @@ import { Page } from "@/components/Page";
 import { useI18n } from "@/components/I18nProvider";
 import type { Cell, Dec, Report } from "@/lib/hisobot";
 import { holds, isErr, placesOf, stockState, type Place, type StockState } from "@/lib/stock";
+import { useCountUp } from "@/components/useCountUp";
 import { TelegramLink, TelegramSend } from "./TelegramLink";
-import { GridTable, Stats, Toolbar, type StockView } from "./StockKit";
+import { GridTable, Stats, Toolbar, useCascade, usePick, useSlide, type StockView } from "./StockKit";
 import { IdleStock } from "./IdleStock";
 import { AllStock } from "./AllStock";
 import { MaterialUpload } from "./MaterialUpload";
@@ -141,6 +143,10 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
   const [view, setView] = useState<StockView>(report?.isStock ? "compact" : "full");
   const [open, setOpen] = useState<Set<number>>(() => new Set());
   const [section, setSection] = useState<Section>(initialSection);
+  const panel = useCascade(filter);
+  // Сервер ширины не знает и отдаёт оба вида; дальше рисуем один — сотни
+  // строк дважды заметно тормозят фильтры.
+  const phone = useMediaQuery("(max-width: 47.99em)", undefined, { getInitialValueInEffect: true });
 
   const statuses = useMemo<Status[]>(
     () => (report?.isStock ? report.rows.map((row) => statusOf(row, report.roles)) : []),
@@ -266,18 +272,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
   ];
   const upload = canUpload && <MaterialUpload />;
   const sections = tabs.length > 1 && (
-    <div className="stk-tiles" role="group" aria-label={t("hisobot.title")}>
-      {tabs.map(({ key, Icon, n, label, sub }) => (
-        <button key={key} type="button" data-key={key} aria-pressed={section === key} onClick={() => pickSection(key)}>
-          <span className="stk-tiles__icon"><Icon size={24} /></span>
-          <span className="stk-tiles__text">
-            <b>{n.toLocaleString("ru-RU")}</b>
-            <strong>{label}</strong>
-            <small>{sub}</small>
-          </span>
-        </button>
-      ))}
-    </div>
+    <SectionTiles tabs={tabs} section={section} onPick={pickSection} label={t("hisobot.title")} />
   );
 
   // У этих разделов своя дата: свежесть ежедневной проверки к ним не относится.
@@ -331,7 +326,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
       />
       {sections}
 
-      <section className="stk-panel">
+      <section className="stk-panel" ref={panel}>
         {report.isStock && (
           <Stats
             items={[
@@ -378,7 +373,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
       {report.isStock && view === "compact" ? (
         <>
           {/* Компьютер: таблица с раскрытием по складам */}
-          <Box visibleFrom="sm" className="stk-check">
+          {phone !== true && <Box visibleFrom="sm" className="stk-check">
               <Table
                 stickyHeader
                 stickyHeaderOffset="var(--app-shell-header-offset, 64px)"
@@ -487,10 +482,10 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
                   {visible.length === 0 && <Empty colSpan={cols} text={emptyText} />}
                 </Table.Tbody>
               </Table>
-          </Box>
+          </Box>}
 
           {/* Телефон: карточки вместо таблицы */}
-          <Stack hiddenFrom="sm" gap={0}>
+          {phone !== false && <Stack hiddenFrom="sm" gap={0} className="stk-phone">
             {visible.map((i) => {
               const row = report.rows[i];
               const s = statuses[i];
@@ -578,7 +573,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
             {visible.length === 0 && (
               <Text c="dimmed" ta="center" py="lg">{emptyText}</Text>
             )}
-          </Stack>
+          </Stack>}
         </>
       ) : (
         <FullTable
@@ -606,6 +601,43 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
 }
 
 // ─── Детали ───
+
+interface Tab {
+  key: Section;
+  Icon: typeof IconGauge;
+  n: number;
+  label: string;
+  sub: string;
+}
+
+/** Разделы страницы крупными плитками. */
+function SectionTiles({ tabs, section, onPick, label: title }: {
+  tabs: Tab[]; section: Section; onPick: (key: Section) => void; label: string;
+}) {
+  const [now, pick] = usePick(section, onPick);
+  const { ref, box } = useSlide(now);
+  return (
+    <div className="stk-tiles" role="group" aria-label={title} ref={ref} data-slide={box ? "" : undefined}>
+      {box && <i className="stk-tiles__pill" style={box} />}
+      {tabs.map(({ key, Icon, n, label, sub }) => (
+        <button key={key} type="button" data-key={key} aria-pressed={now === key} onClick={() => pick(key)}>
+          <span className="stk-tiles__icon"><Icon size={24} /></span>
+          <span className="stk-tiles__text">
+            <TileNumber value={n} />
+            <strong>{label}</strong>
+            <small>{sub}</small>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Число раздела «набегает»; место под него занято сразу — подпись не ездит. */
+function TileNumber({ value }: { value: number }) {
+  const n = useCountUp(value);
+  return <b style={{ minWidth: `${String(value).length}ch` }}>{n.toLocaleString("ru-RU")}</b>;
+}
 
 /** Шапка страницы: слева — раздел и дата данных, справа — действия. */
 function Header({ title, subtitle, dot, action }: {

@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button, SegmentedControl, Text, TextInput, UnstyledButton } from "@mantine/core";
 import { IconArrowLeft, IconChevronDown, IconSearch } from "@tabler/icons-react";
 import { useI18n } from "@/components/I18nProvider";
 import { amounts, type AllItem, type AllStock as Data } from "@/lib/all-stock";
 import type { PlaceKind } from "@/lib/stock";
-import { PlaceCards } from "./PlaceCards";
+import { calmMotion } from "@/components/useCountUp";
+import { morph, PlaceCards } from "./PlaceCards";
 import { GridTable, Toolbar, type GridColumn, type PlaceOption, type StockView } from "./StockKit";
 
 const fmt = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 3 });
@@ -19,35 +21,63 @@ const KINDS: PlaceKind[] = ["warehouse", "workshops", "other"];
 const LIST = "hammasi";
 const readPlace = () => new URL(window.location.href).searchParams.get("joy");
 
+/** Перетекание карточки в таблицу; где браузер не умеет — просто смена. */
+function transition(update: () => void) {
+  const doc = document as Document & {
+    startViewTransition?: (f: () => void) => Record<"ready" | "finished", Promise<void>>;
+  };
+  if (!doc.startViewTransition || calmMotion()) return update();
+  const vt = doc.startViewTransition(() => flushSync(update));
+  // прервали новым нажатием — не ошибка
+  vt.ready.catch(() => {});
+  vt.finished.catch(() => {});
+}
+
 /** Все товары завода: сначала склады карточками, внутри — товары. */
 export function AllStock({ data, idle }: { data: Data; idle: Map<string, number> }) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<PlaceKind>("warehouse");
   const [joy, setJoy] = useState<string | null>(null);
+  // Какая карточка раскрывается (или в какую сворачиваемся); undefined — никакая.
+  const [from, setFrom] = useState<string | undefined>();
+  const [still, setStill] = useState(false);
+  const joyNow = useRef<string | null>(null);
   const [view, setView] = useState<StockView>("compact");
   const [limit, setLimit] = useState(STEP);
 
   useEffect(() => {
-    const sync = () => {
-      setJoy(readPlace());
+    joyNow.current = readPlace();
+    setJoy(joyNow.current);
+    const back = () => show(readPlace());
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
+
+  /** Сменить открытый склад; только сеттеры и ref — от рендера не зависит. */
+  function show(next: string | null, top = false) {
+    const apply = () => {
+      joyNow.current = next;
+      setJoy(next);
       setQuery("");
       setLimit(STEP);
+      setStill(true);
     };
-    sync();
-    window.addEventListener("popstate", sync);
-    return () => window.removeEventListener("popstate", sync);
-  }, []);
+    const card = next ?? joyNow.current ?? undefined;
+    if (next === joyNow.current) return apply();
+    flushSync(() => setFrom(card));
+    transition(() => {
+      flushSync(apply);
+      if (top) window.scrollTo({ top: 0 });
+    });
+  }
 
   const go = (next: string | null) => {
     const url = new URL(window.location.href);
     if (next) url.searchParams.set("joy", next);
     else url.searchParams.delete("joy");
     window.history.pushState(null, "", url);
-    setJoy(next);
-    setQuery("");
-    setLimit(STEP);
-    window.scrollTo({ top: 0 });
+    show(next, true);
   };
 
   const places = useMemo<PlaceOption[]>(() => {
@@ -80,6 +110,7 @@ export function AllStock({ data, idle }: { data: Data; idle: Map<string, number>
   const search = (v: string) => {
     setQuery(v);
     setLimit(STEP);
+    setStill(true);
   };
 
   if (cards) {
@@ -98,7 +129,7 @@ export function AllStock({ data, idle }: { data: Data; idle: Map<string, number>
           <SegmentedControl
             size="md"
             value={kind}
-            onChange={(v) => setKind(v as PlaceKind)}
+            onChange={(v) => { setKind(v as PlaceKind); setStill(false); }}
             data={KINDS.map((k) => ({
               value: k, label: `${t(`place.${k}`)} ${places.filter((p) => p.kind === k).length}`,
             }))}
@@ -108,6 +139,8 @@ export function AllStock({ data, idle }: { data: Data; idle: Map<string, number>
           places={places.filter((p) => p.kind === kind)}
           total={data.items.length}
           idle={idle}
+          still={still}
+          from={from === LIST ? null : places.find((p) => p.name === from)?.key}
           onOpen={(key) => go(key === null ? LIST : places.find((p) => p.key === key)!.name)}
         />
       </div>
@@ -115,7 +148,7 @@ export function AllStock({ data, idle }: { data: Data; idle: Map<string, number>
   }
 
   return (
-    <section className="stk-panel">
+    <section className="stk-panel" style={morph(!!joy)}>
       <header className="stk-title">
         <Button
           variant="light"
