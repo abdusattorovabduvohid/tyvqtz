@@ -19,13 +19,13 @@ export function useNewYear(): NewYear | null {
 
 const Snow = () => <span className="ny-snow" aria-hidden="true"><i /><i /><i /></span>;
 
-/** Едет влево. Номера — текстом: в следующем году картинки менять не надо. */
+/** Едет влево. Год — текстом: в следующем году картинки менять не надо. */
 function Train({ year }: { year: number }) {
-  const y = String(year);
   return (
     <span className="ny-train" aria-hidden="true">
       <span className="ny-loco" />
-      {[y.slice(0, 2), y.slice(2)].map((n, i) => <span key={i} className="ny-coach"><b>{n}</b></span>)}
+      <span className="ny-coach"><b>{year}</b></span>
+      <span className="ny-coach" />
     </span>
   );
 }

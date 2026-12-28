@@ -81,7 +81,7 @@
   display: grid;
   place-items: center;
   color: #15408f;
-  font-size: calc(var(--h) * 0.215);
+  font-size: calc(var(--h) * 0.25);
   font-weight: 800;
   line-height: 1;
   letter-spacing: 0.04em;
@@ -219,7 +219,7 @@
   .ny-banner__text b {
     font-size: 19px;
   }
-  /* на телефоне у перрона остаются вагоны с годом, локомотив проехал дальше */
+  /* на телефоне у перрона остаются вагоны, локомотив проехал дальше */
   .ny-banner__train {
     right: 6px;
   }
