@@ -1378,6 +1378,15 @@ summary.stk-row::-webkit-details-marker {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.stk-list--idle .stk-row__where b {
+  font-weight: 700;
+}
+.stk-list--idle .stk-row__where small {
+  display: block;
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+}
 .stk-row__where em {
   flex: none;
   padding: 1px 7px;

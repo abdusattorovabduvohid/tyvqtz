@@ -53,3 +53,21 @@ export const idleQty = (it: IdleItem): number =>
 
 /** С какой даты не двигается самая старая партия. */
 export const oldest = (it: IdleItem): string => it.lots[0].before;
+
+/** Сроки заданы заводом: 6 месяцев без движения — неликвид, 3 — малоликвид. */
+export type IdleClass = "dead" | "slow" | "recent";
+export const DEAD_MONTHS = 6;
+export const SLOW_MONTHS = 3;
+// Отчёт за месяц берут в его последние дни (01.07–28.12), а не ровно 1-го
+// числа: без недели запаса полгода «не набиралось» бы никогда.
+const GRACE_DAYS = 7;
+
+export function idleClass(before: string, asOf: string): IdleClass {
+  const end = Date.parse(asOf) + GRACE_DAYS * 86_400_000;
+  const [y, m, d] = before.split("-").map(Number);
+  const lasted = (months: number) => Date.UTC(y, m - 1 + months, d) <= end;
+  return lasted(DEAD_MONTHS) ? "dead" : lasted(SLOW_MONTHS) ? "slow" : "recent";
+}
+
+/** Товар относим по самой старой партии. */
+export const itemClass = (it: IdleItem, asOf: string): IdleClass => idleClass(oldest(it), asOf);

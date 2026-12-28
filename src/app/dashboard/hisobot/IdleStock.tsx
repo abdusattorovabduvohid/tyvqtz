@@ -3,12 +3,13 @@
 import { useMemo, useState } from "react";
 import { Text } from "@mantine/core";
 import { useI18n } from "@/components/I18nProvider";
-import { idleQty, oldest, sinceMonth, type IdleStock as Data } from "@/lib/idle-stock";
+import {
+  DEAD_MONTHS, idleQty, itemClass, oldest, SLOW_MONTHS, sinceMonth, type IdleClass, type IdleStock as Data,
+} from "@/lib/idle-stock";
 import { GridTable, Stats, Toolbar, type StockView } from "./StockKit";
 
 const fmt = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 3 });
-// Самый старый срок — красный, следующие — янтарные.
-const tone = (i: number) => (i === 0 ? "#b42318" : "#b45309");
+const TONE: Record<IdleClass, string> = { dead: "#b42318", slow: "#b45309", recent: "#64748b" };
 
 /**
  * Товары, которые лежат на складе без движения; самые залежавшиеся сверху.
@@ -20,7 +21,7 @@ export function IdleStock({ stores }: { stores: Data[] }) {
   // После загрузки нового файла выбранного склада может уже не быть.
   const data = stores.find((d) => d.place === place) ?? stores[0];
   const [query, setQuery] = useState("");
-  const [only, setOnly] = useState<string | null>(null);
+  const [only, setOnly] = useState<IdleClass | null>(null);
   const [view, setView] = useState<StockView>("compact");
   const since = (iso: string) => {
     const s = t("idle.since", { month: sinceMonth(iso, data.asOf, lang) });
@@ -31,12 +32,13 @@ export function IdleStock({ stores }: { stores: Data[] }) {
     () => [...data.items].sort((a, b) => oldest(a).localeCompare(oldest(b)) || a.name.localeCompare(b.name, "ru")),
     [data]
   );
-  const terms = [...new Set(items.map(oldest))].sort();
+  const kind = (it: (typeof items)[number]) => itemClass(it, data.asOf);
+  const count = (c: IdleClass) => items.filter((it) => kind(it) === c).length;
   const dates = [...new Set(items.flatMap((it) => it.lots.map((l) => l.before)))].sort();
 
   const q = query.trim().replace(/\s+/g, " ").toLowerCase();
   const shown = items.filter(
-    (it) => (!only || oldest(it) === only) && (!q || it.name.toLowerCase().includes(q) || it.code.includes(q))
+    (it) => (!only || kind(it) === only) && (!q || it.name.toLowerCase().includes(q) || it.code.includes(q))
   );
 
   return (
@@ -44,12 +46,19 @@ export function IdleStock({ stores }: { stores: Data[] }) {
       <Stats
         items={[
           { key: "all", value: items.length, label: t("idle.all") },
-          ...terms.map((d, i) => ({
-            key: d, value: items.filter((it) => oldest(it) === d).length, label: since(d), color: tone(i),
-          })),
+          {
+            key: "dead", value: count("dead"), color: TONE.dead,
+            label: t("idle.dead"), hint: t("idle.hint", { n: DEAD_MONTHS }),
+          },
+          {
+            key: "slow", value: count("slow"), color: TONE.slow,
+            label: t("idle.slow"), hint: t("idle.hint", { n: SLOW_MONTHS }),
+          },
+          // отчёт короче трёх месяцев — такие товары не теряем
+          ...(count("recent") ? [{ key: "recent", value: count("recent"), color: TONE.recent, label: t("idle.recent") }] : []),
         ]}
         value={only ?? "all"}
-        onChange={(k) => setOnly(k === "all" || k === only ? null : k)}
+        onChange={(k) => setOnly(k === "all" || k === only ? null : (k as IdleClass))}
       />
       <Toolbar
         query={query}
@@ -72,6 +81,7 @@ export function IdleStock({ stores }: { stores: Data[] }) {
             { label: t("grid.code"), meta: true },
             { label: t("hisobot.col.item"), name: true },
             { label: t("grid.unit"), meta: true },
+            { label: t("idle.class") },
             // по колонке на срок: сколько не двигается с июля, сколько — с октября
             ...dates.map((d) => ({ label: since(d), numeric: true, strong: true })),
             { label: t("grid.store"), numeric: true },
@@ -79,7 +89,7 @@ export function IdleStock({ stores }: { stores: Data[] }) {
           rows={shown.map((it) => ({
             key: `${it.code}|${it.unit}`,
             cells: [
-              it.code, it.name, it.unit,
+              it.code, it.name, it.unit, t(`idle.${kind(it)}`),
               ...dates.map((d) => {
                 const lot = it.lots.find((l) => l.before === d);
                 return lot ? fmt.format(lot.qty) : "";
@@ -93,7 +103,7 @@ export function IdleStock({ stores }: { stores: Data[] }) {
           <div className="stk-head" aria-hidden="true">
             <span>{t("grid.code")}</span>
             <span>{t("hisobot.col.item")}</span>
-            <span>{t("idle.state")}</span>
+            <span>{t("idle.class")}</span>
             <span>{t("idle.qty")}</span>
             <span>{t("grid.store")}</span>
           </div>
@@ -102,11 +112,16 @@ export function IdleStock({ stores }: { stores: Data[] }) {
               <span className="stk-row__code">{it.code}</span>
               <span className="stk-row__name">{it.name}</span>
               <span className="stk-row__where">
-                <i style={{ background: tone(terms.indexOf(oldest(it))) }} />
-                {/* Партии разного возраста — иначе весь остаток выглядел бы старым */}
-                {it.lots.length > 1
-                  ? it.lots.map((l) => `${since(l.before)}: ${fmt.format(l.qty)}`).join(", ")
-                  : since(oldest(it))}
+                <i style={{ background: TONE[kind(it)] }} />
+                <span>
+                  <b style={{ color: TONE[kind(it)] }}>{t(`idle.${kind(it)}`)}</b>
+                  {/* Партии разного возраста — иначе весь остаток выглядел бы старым */}
+                  <small>
+                    {it.lots.length > 1
+                      ? it.lots.map((l) => `${since(l.before)}: ${fmt.format(l.qty)}`).join(", ")
+                      : since(oldest(it))}
+                  </small>
+                </span>
               </span>
               <span className="stk-row__qty"><span><b>{fmt.format(idleQty(it))}</b> {it.unit}</span></span>
               <span className="stk-row__store">{it.store ? `${fmt.format(it.store)} ${it.unit}` : "—"}</span>

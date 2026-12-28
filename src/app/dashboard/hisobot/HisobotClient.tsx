@@ -28,7 +28,7 @@ import { IdleStock } from "./IdleStock";
 import { AllStock } from "./AllStock";
 import { MaterialUpload } from "./MaterialUpload";
 import type { AllStock as AllData } from "@/lib/all-stock";
-import { dmy, type IdleStock as IdleData } from "@/lib/idle-stock";
+import { dmy, itemClass, type IdleStock as IdleData } from "@/lib/idle-stock";
 
 // Тысячи строк на слабом телефоне рисуются секундами. Показываем первые
 // LIMIT, остальное — через поиск.
@@ -245,6 +245,8 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
   };
   const low = statuses.filter((x) => x === "low").length;
   const idleTotal = idle.reduce((n, d) => n + d.items.length, 0);
+  const idleOf = (c: "dead" | "slow") =>
+    idle.reduce((n, d) => n + d.items.filter((it) => itemClass(it, d.asOf) === c).length, 0);
   const tabs = [
     ...(all
       ? [{
@@ -259,7 +261,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
     ...(idle.length
       ? [{
           key: "yotgan" as const, Icon: IconClockPause, n: idleTotal,
-          label: t("idle.title"), sub: t("tile.idle"),
+          label: t("idle.title"), sub: t("tile.idle", { dead: idleOf("dead"), slow: idleOf("slow") }),
         }]
       : []),
   ];
