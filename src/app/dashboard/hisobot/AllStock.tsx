@@ -1,26 +1,54 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Text, UnstyledButton } from "@mantine/core";
-import { IconChevronDown } from "@tabler/icons-react";
+import { useEffect, useMemo, useState } from "react";
+import { Button, SegmentedControl, Text, TextInput, UnstyledButton } from "@mantine/core";
+import { IconArrowLeft, IconChevronDown, IconSearch } from "@tabler/icons-react";
 import { useI18n } from "@/components/I18nProvider";
 import { amounts, type AllItem, type AllStock as Data } from "@/lib/all-stock";
 import type { PlaceKind } from "@/lib/stock";
-import { GridTable, Stats, Toolbar, type GridColumn, type PlaceOption, type StockView } from "./StockKit";
+import { PlaceCards } from "./PlaceCards";
+import { GridTable, Toolbar, type GridColumn, type PlaceOption, type StockView } from "./StockKit";
 
 const fmt = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 3 });
 // Тысячи строк сразу телефон рисует секундами — добавляем порциями.
 const STEP = 100;
 const KINDS: PlaceKind[] = ["warehouse", "workshops", "other"];
 
-/** Все товары завода: где и сколько. */
-export function AllStock({ data }: { data: Data }) {
+// Что открыто: карточки складов, весь список или один склад. Лежит в адресе
+// (?joy=…), чтобы кнопка «Назад» возвращала к карточкам, а не уводила с сайта.
+const LIST = "hammasi";
+const readPlace = () => new URL(window.location.href).searchParams.get("joy");
+
+/** Все товары завода: сначала склады карточками, внутри — товары. */
+export function AllStock({ data, idle }: { data: Data; idle: Map<string, number> }) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<PlaceKind | null>(null);
-  const [place, setPlace] = useState<string | null>(null);
+  const [kind, setKind] = useState<PlaceKind>("warehouse");
+  const [joy, setJoy] = useState<string | null>(null);
   const [view, setView] = useState<StockView>("compact");
   const [limit, setLimit] = useState(STEP);
+
+  useEffect(() => {
+    const sync = () => {
+      setJoy(readPlace());
+      setQuery("");
+      setLimit(STEP);
+    };
+    sync();
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+
+  const go = (next: string | null) => {
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set("joy", next);
+    else url.searchParams.delete("joy");
+    window.history.pushState(null, "", url);
+    setJoy(next);
+    setQuery("");
+    setLimit(STEP);
+    window.scrollTo({ top: 0 });
+  };
 
   const places = useMemo<PlaceOption[]>(() => {
     const n = new Map<number, number>();
@@ -31,50 +59,84 @@ export function AllStock({ data }: { data: Data }) {
       .sort((a, b) => b.count - a.count);
   }, [data, t]);
 
-  const byKind = useMemo(() => {
-    const n: Record<PlaceKind, number> = { warehouse: 0, workshops: 0, other: 0 };
-    for (const it of data.items) for (const k of new Set(it.where.map((w) => data.places[w[0]].kind))) n[k]++;
-    return n;
-  }, [data]);
-
-  const here = (w: AllItem["where"][number]) =>
-    place !== null ? String(w[0]) === place : !kind || data.places[w[0]].kind === kind;
+  // В адресе — имя склада, а не номер: в новом отчёте номера будут другие.
+  const picked = joy && joy !== LIST ? places.find((p) => p.name === joy) ?? null : null;
+  const place = picked?.key ?? null;
+  // Поиск с карточек ищет по всему заводу и сразу показывает товары.
+  const cards = !picked && joy !== LIST && !query.trim();
+  const here = (w: AllItem["where"][number]) => place === null || String(w[0]) === place;
 
   const shown = useMemo(() => {
     const q = query.trim().replace(/\s+/g, " ").toLowerCase();
     return data.items
-      .filter((it) => (place === null && !kind) || it.where.some(here))
+      .filter((it) => place === null || it.where.some((w) => String(w[0]) === place))
       .filter((it) => !q || it.name.toLowerCase().includes(q) || it.code.toLowerCase().includes(q))
       .sort((a, b) => a.name.localeCompare(b.name, "ru"));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, place, kind, query]);
+  }, [data, place, query]);
 
   const visible = shown.slice(0, limit);
   const rest = shown.length - visible.length;
 
+  const search = (v: string) => {
+    setQuery(v);
+    setLimit(STEP);
+  };
+
+  if (cards) {
+    return (
+      <div>
+        <div className="pc-bar">
+          <TextInput
+            className="pc-bar__search"
+            size="md"
+            aria-label={t("all.search")}
+            placeholder={t("all.search")}
+            leftSection={<IconSearch size={18} />}
+            value={query}
+            onChange={(e) => search(e.currentTarget.value)}
+          />
+          <SegmentedControl
+            size="md"
+            value={kind}
+            onChange={(v) => setKind(v as PlaceKind)}
+            data={KINDS.map((k) => ({
+              value: k, label: `${t(`place.${k}`)} ${places.filter((p) => p.kind === k).length}`,
+            }))}
+          />
+        </div>
+        <PlaceCards
+          places={places.filter((p) => p.kind === kind)}
+          total={data.items.length}
+          idle={idle}
+          onOpen={(key) => go(key === null ? LIST : places.find((p) => p.key === key)!.name)}
+        />
+      </div>
+    );
+  }
+
   return (
     <section className="stk-panel">
-      <Stats
-        items={[
-          { key: "all", value: data.items.length, label: t("all.total") },
-          ...KINDS.map((k) => ({ key: k, value: byKind[k], label: t(`all.in.${k}`) })),
-        ]}
-        value={place !== null ? "" : kind ?? "all"}
-        onChange={(k) => {
-          setKind(k === "all" || k === kind ? null : (k as PlaceKind));
-          setPlace(null);
-          setLimit(STEP);
-        }}
-      />
+      <header className="stk-title">
+        <Button
+          variant="light"
+          leftSection={<IconArrowLeft size={17} />}
+          onClick={() => (joy ? go(null) : search(""))}
+        >
+          {t("all.back")}
+        </Button>
+        <h3>{picked ? picked.name : joy === LIST ? t("all.list") : t("all.results")}</h3>
+        <span><b>{fmt.format(shown.length)}</b> {t("all.goods")}</span>
+      </header>
       <Toolbar
+        autoFocus={!joy}
         query={query}
-        onQuery={(v) => { setQuery(v); setLimit(STEP); }}
-        places={places}
-        place={place}
-        onPlace={(k) => { setPlace(k); setKind(null); setLimit(STEP); }}
+        onQuery={search}
+        places={[]}
+        place={null}
+        onPlace={() => {}}
         view={view}
         onView={setView}
-        found={query.trim() || place !== null ? shown.length : null}
+        found={null}
       />
 
       {visible.length === 0 ? (

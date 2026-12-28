@@ -26,7 +26,11 @@ export function Stats({ items, value, onChange }: {
     <div className="stk-stats" data-n={items.length}>
       {items.map((s) => (
         <Tooltip key={s.key} label={s.hint} disabled={!s.hint} withArrow multiline w={280}>
-          <button type="button" aria-pressed={value === s.key} onClick={() => onChange(s.key)}>
+          <button
+            type="button"
+            style={s.color ? ({ "--c": s.color } as React.CSSProperties) : undefined}
+            aria-pressed={value === s.key} onClick={() => onChange(s.key)}
+          >
             <span>
               {s.color && <i style={{ background: s.color }} />}
               {s.label}
@@ -49,7 +53,7 @@ export interface PlaceOption {
 const ALL = "*";
 
 /** Поиск, выбор места и вид таблицы — одной строкой. */
-export function Toolbar({ query, onQuery, places, place, onPlace, view, onView, found }: {
+export function Toolbar({ query, onQuery, places, place, onPlace, view, onView, found, autoFocus }: {
   query: string;
   onQuery: (v: string) => void;
   places: PlaceOption[];
@@ -59,6 +63,8 @@ export function Toolbar({ query, onQuery, places, place, onPlace, view, onView, 
   onView: (v: StockView) => void;
   /** Сколько нашлось; null — ничего не сужали, число и так в показателях. */
   found: number | null;
+  /** Поле появилось посреди набора — курсор должен остаться в нём. */
+  autoFocus?: boolean;
 }) {
   const { t } = useI18n();
   const counts = new Map(places.map((p) => [p.key, p.count]));
@@ -73,6 +79,7 @@ export function Toolbar({ query, onQuery, places, place, onPlace, view, onView, 
     <div className="stk-bar">
       <TextInput
         className="stk-bar__search"
+        autoFocus={autoFocus}
         aria-label={t("hisobot.search")}
         placeholder={t("hisobot.search")}
         leftSection={<IconSearch size={16} />}

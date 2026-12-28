@@ -1209,37 +1209,8 @@ body .mantine-Notification-closeButton:hover {
 /* ─── Склад: три раздела с одной раскладкой ───
    Разделы → панель: показатели, строка инструментов, таблица. Всё, что над
    таблицей, занимает минимум высоты: на заводских ноутбуках экран 768px. */
-.stock-sections {
-  display: flex;
-  gap: 24px;
-  margin-bottom: 14px;
-  border-bottom: 1px solid var(--mantine-color-gray-3);
-}
-.stock-sections button {
-  min-height: 42px;
-  padding: 0 2px;
-  margin-bottom: -1px;
-  border: 0;
-  border-bottom: 3px solid transparent;
-  background: none;
-  color: var(--mantine-color-gray-7);
-  font: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease;
-}
-.stock-sections button[aria-pressed="true"] {
-  color: var(--mantine-color-steel-9);
-  border-bottom-color: var(--mantine-color-steel-6);
-}
-.stock-sections button span {
-  margin-left: 6px;
-  font-size: 13px;
-  color: var(--mantine-color-gray-6);
-  font-variant-numeric: tabular-nums;
-}
-.stock-sections button:focus-visible,
+.stk-tiles button:focus-visible,
+.pc:focus-visible,
 .stk-stats button:focus-visible,
 .stk-row:focus-visible,
 .stk-grid:focus-visible,
@@ -1296,13 +1267,20 @@ body .mantine-Notification-closeButton:hover {
   color: var(--mantine-color-text);
   font-variant-numeric: tabular-nums;
 }
+/* число — цветом состояния, выбранное — заливкой того же цвета */
+.stk-stats button {
+  --c: var(--mantine-color-steel-7);
+}
+.stk-stats button b {
+  color: var(--c);
+}
 .stk-stats button[aria-pressed="true"] {
-  background: var(--mantine-color-steel-0);
-  box-shadow: inset 0 -2px 0 var(--mantine-color-steel-6);
+  background: color-mix(in srgb, var(--c) 10%, white);
+  box-shadow: inset 0 -3px 0 var(--c);
 }
 .stk-stats button[aria-pressed="true"] span {
-  color: var(--mantine-color-steel-9);
-  font-weight: 600;
+  color: var(--mantine-color-text);
+  font-weight: 700;
 }
 .stk-bar {
   display: flex;
@@ -1437,6 +1415,7 @@ details[open] > .stk-row .stk-row__arrow {
 }
 @media (hover: hover) and (pointer: fine) {
   .stk-stats button:hover:not([aria-pressed="true"]),
+  .stk-tiles button:hover:not([aria-pressed="true"]),
   .stk-row:hover,
   .stk-more:hover {
     background: var(--mantine-color-gray-0);
@@ -1551,20 +1530,6 @@ details[open] > .stk-row .stk-row__arrow {
 }
 
 @media (max-width: 48em) {
-  /* три раздела видны сразу: число — под названием */
-  .stock-sections {
-    gap: 12px;
-    justify-content: space-between;
-  }
-  .stock-sections button {
-    padding-bottom: 6px;
-    font-size: 13.5px;
-    text-align: left;
-  }
-  .stock-sections button span {
-    display: block;
-    margin-left: 0;
-  }
   .stk-stats {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1637,5 +1602,329 @@ details[open] > .stk-row .stk-row__arrow {
   .stk-grid .name {
     min-width: 170px;
     max-width: 170px;
+  }
+}
+
+/* Разделы склада — крупными плитками: число, название и что это значит */
+.stk-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  grid-auto-flow: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.stk-tiles button {
+  --c: var(--mantine-color-steel-6);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 13px 16px;
+  border: 1px solid var(--mantine-color-gray-3);
+  border-radius: 14px;
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.stk-tiles button[data-key="nazorat"] {
+  --c: #c92a2a;
+}
+.stk-tiles button[data-key="yotgan"] {
+  --c: #b45309;
+}
+.stk-tiles__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--c) 12%, white);
+  color: var(--c);
+}
+.stk-tiles__text {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 9px;
+  min-width: 0;
+}
+.stk-tiles b {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.stk-tiles strong {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.stk-tiles small {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--mantine-color-gray-7);
+}
+.stk-tiles button[aria-pressed="true"] {
+  border-color: transparent;
+  background: linear-gradient(120deg, var(--mantine-color-steel-9), var(--mantine-color-steel-7));
+  color: #fff;
+}
+.stk-tiles button[aria-pressed="true"] small {
+  color: rgba(255, 255, 255, 0.85);
+}
+.stk-tiles button[aria-pressed="true"] .stk-tiles__icon {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+/* Склады карточками */
+.pc-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.pc-bar__search {
+  flex: 1 1 320px;
+}
+.pc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+  gap: 12px;
+}
+.pc {
+  --c: var(--mantine-color-steel-6);
+  position: relative;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 18px;
+  grid-template-rows: 44px auto;
+  align-items: center;
+  align-content: start;
+  gap: 10px 12px;
+  padding: 14px 14px 18px;
+  border: 1px solid var(--mantine-color-gray-3);
+  border-radius: 14px;
+  background: var(--mantine-color-body);
+  box-shadow: var(--mantine-shadow-xs);
+  color: var(--mantine-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.pc[data-kind="workshops"] {
+  --c: #0f766e;
+}
+.pc[data-kind="other"] {
+  --c: #64748b;
+}
+.pc__icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--c) 12%, white);
+  color: var(--c);
+}
+.pc__name {
+  min-width: 0;
+}
+.pc__name b {
+  display: block;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.pc__name b.long {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.pc__name small {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--mantine-color-gray-7);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pc__go {
+  grid-area: 1 / 3;
+  color: var(--mantine-color-gray-5);
+}
+.pc__count {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--mantine-color-gray-7);
+}
+.pc__count b {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--mantine-color-text);
+  font-variant-numeric: tabular-nums;
+}
+.pc__count em {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  color: #b45309;
+  white-space: nowrap;
+}
+.pc__bar {
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  background: color-mix(in srgb, var(--c) 12%, white);
+}
+.pc__bar i {
+  display: block;
+  height: 100%;
+  background: var(--c);
+}
+.pc--all {
+  border-color: var(--mantine-color-steel-2);
+  background: var(--mantine-color-steel-0);
+}
+.pc--all .pc__name b {
+  font-size: 16px;
+  line-height: 1.25;
+}
+.pc--all .pc__icon {
+  background: var(--c);
+  color: #fff;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pc:hover {
+    border-color: var(--c);
+    box-shadow: var(--mantine-shadow-md);
+  }
+  .pc:hover .pc__go {
+    color: var(--c);
+  }
+}
+
+/* Открытый склад: назад, название, сколько товаров */
+.stk-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px 0;
+}
+.stk-title h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.stk-title span {
+  flex: none;
+  font-size: 14px;
+  color: var(--mantine-color-gray-7);
+}
+.stk-title span b {
+  font-size: 18px;
+  color: var(--mantine-color-text);
+}
+/* Узкое окно: таблица прокручивается вбок, а не обрезается. Прилипание шапки
+   внутри прокрутки сдвинуло бы её вниз — здесь она обычная. */
+@media (max-width: 80em) {
+  .stk-check {
+    overflow-x: auto;
+  }
+  .stk-check thead {
+    position: static;
+  }
+}
+@media (max-width: 62em) {
+  .stk-tiles__icon {
+    display: none;
+  }
+  .stk-list {
+    --cols: 70px minmax(0, 1fr) minmax(0, 150px) 100px 16px;
+  }
+  .stk-list--idle {
+    --cols: 70px minmax(0, 1fr) minmax(0, 130px) 90px 90px;
+  }
+}
+@media (max-width: 48em) {
+  .stk-tiles {
+    gap: 8px;
+  }
+  .stk-tiles button {
+    align-items: flex-start;
+    padding: 10px;
+  }
+  .stk-tiles__text {
+    display: block;
+  }
+  .stk-tiles b {
+    display: block;
+    font-size: 21px;
+  }
+  .stk-tiles strong {
+    display: block;
+    font-size: 13px;
+  }
+  .stk-tiles small {
+    display: none;
+  }
+  .pc-bar .mantine-SegmentedControl-root {
+    flex: 1 1 100%;
+  }
+  .pc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .pc {
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 8px 10px;
+    padding: 12px 12px 16px;
+  }
+  .pc__icon {
+    width: 36px;
+    height: 36px;
+  }
+  .pc__go {
+    display: none;
+  }
+  .pc__count em {
+    margin-left: 0;
+  }
+  .pc--all {
+    grid-column: 1 / -1;
+  }
+  .stk-title {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 12px 14px 0;
+  }
+  .stk-title h3 {
+    flex-basis: 100%;
+    order: 2;
+    font-size: 17px;
+  }
+  .stk-title span {
+    margin-left: auto;
   }
 }

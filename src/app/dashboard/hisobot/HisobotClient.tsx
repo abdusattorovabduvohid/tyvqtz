@@ -13,7 +13,10 @@ import {
 } from "@mantine/core";
 import {
   IconChevronDown,
+  IconClockPause,
   IconFileSpreadsheet,
+  IconGauge,
+  IconPackages,
 } from "@tabler/icons-react";
 import { Page } from "@/components/Page";
 import { useI18n } from "@/components/I18nProvider";
@@ -209,12 +212,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
   const statusLabel = (s: Status) => t(`hisobot.status.${s}`);
   const placeLabel = place ? (place.kind === "workshops" ? t("hisobot.col.workshops") : place.short) : "";
   const emptyText = total === 0 ? t("hisobot.place.empty") : t("hisobot.notFound");
-  const cols = place ? 8 : 9;
-
-  // «Итого» по складам внизу — только если 1С смогла его посчитать: сумма
-  // килограммов со штуками — это «ошибка конвертации», а не число.
-  const footTotal = roles.whTotal >= 0 ? report.total?.[roles.whTotal] ?? null : null;
-  const showFoot = !!report.total && !narrowing && !place && typeof footTotal === "number";
+  const cols = place ? 8 : 7;
 
   const toggle = (i: number) =>
     setOpen((prev) => {
@@ -242,22 +240,40 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
     setSection(next);
     const url = new URL(window.location.href);
     url.searchParams.set("bolim", next);
+    url.searchParams.delete("joy");
     window.history.replaceState(window.history.state, "", url);
   };
-  const tabs: { key: Section; label: string; n: number }[] = [
-    ...(all ? [{ key: "hammasi" as const, label: t("all.title"), n: all.items.length }] : []),
-    { key: "nazorat", label: t("hisobot.section.stock"), n: report.rows.length },
+  const low = statuses.filter((x) => x === "low").length;
+  const idleTotal = idle.reduce((n, d) => n + d.items.length, 0);
+  const tabs = [
+    ...(all
+      ? [{
+          key: "hammasi" as const, Icon: IconPackages, n: all.items.length,
+          label: t("all.title"), sub: t("tile.all"),
+        }]
+      : []),
+    {
+      key: "nazorat" as const, Icon: IconGauge, n: report.rows.length,
+      label: t("hisobot.section.stock"), sub: t("tile.check", { n: low }),
+    },
     ...(idle.length
-      ? [{ key: "yotgan" as const, label: t("idle.title"), n: idle.reduce((n, d) => n + d.items.length, 0) }]
+      ? [{
+          key: "yotgan" as const, Icon: IconClockPause, n: idleTotal,
+          label: t("idle.title"), sub: t("tile.idle"),
+        }]
       : []),
   ];
   const upload = canUpload && <MaterialUpload />;
   const sections = tabs.length > 1 && (
-    <div className="stock-sections" role="group" aria-label={t("hisobot.title")}>
-      {tabs.map((s) => (
-        <button key={s.key} type="button" aria-pressed={section === s.key} onClick={() => pickSection(s.key)}>
-          {s.label}
-          <span>{s.n.toLocaleString("ru-RU")}</span>
+    <div className="stk-tiles" role="group" aria-label={t("hisobot.title")}>
+      {tabs.map(({ key, Icon, n, label, sub }) => (
+        <button key={key} type="button" data-key={key} aria-pressed={section === key} onClick={() => pickSection(key)}>
+          <span className="stk-tiles__icon"><Icon size={24} /></span>
+          <span className="stk-tiles__text">
+            <b>{n.toLocaleString("ru-RU")}</b>
+            <strong>{label}</strong>
+            <small>{sub}</small>
+          </span>
         </button>
       ))}
     </div>
@@ -269,7 +285,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
       <Page>
         <Header title={t("hisobot.title")} subtitle={t("all.asOf", { date: dmy(all.asOf) })} action={upload} />
         {sections}
-        <AllStock data={all} />
+        <AllStock data={all} idle={new Map(idle.map((d) => [d.place, d.items.length]))} />
       </Page>
     );
   }
@@ -355,7 +371,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
       {report.isStock && view === "compact" ? (
         <>
           {/* Компьютер: таблица с раскрытием по складам */}
-          <Box visibleFrom="sm">
+          <Box visibleFrom="sm" className="stk-check">
               <Table
                 stickyHeader
                 stickyHeaderOffset="var(--app-shell-header-offset, 64px)"
@@ -381,8 +397,6 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
                         <Th right>{t("hisobot.col.min")}</Th>
                         <Th right>{t("hisobot.col.max")}</Th>
                         <Th right w={170}>{t("hisobot.col.rest")}</Th>
-                        <Th right>{t("hisobot.col.workshops")}</Th>
-                        <Th right>{t("hisobot.col.warehouses")}</Th>
                       </>
                     )}
                     <Th>{t("hisobot.col.status")}</Th>
@@ -422,7 +436,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
                         <Table.Tr onClick={() => toggle(i)} aria-expanded={isOpen} style={{ cursor: "pointer" }}>
                           <Table.Td c="dimmed" style={NUM}>{show(row[roles.num], 0)}</Table.Td>
                           <Table.Td style={{ minWidth: 260 }}>
-                            <Text size="sm" fw={500} lh={1.35}>{show(row[roles.name])}</Text>
+                            <Text fz={15} fw={600} lh={1.35}>{show(row[roles.name])}</Text>
                             <Text size="xs" c="dimmed" mt={2}>
                               {[show(row[roles.code]), unitOf(i)].filter(Boolean).join(" · ")}
                             </Text>
@@ -441,12 +455,6 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
                               {minCell}
                               {maxCell}
                               {restCell}
-                              <Table.Td ta="right" c={C.body} style={NUM}>
-                                {roles.workshops >= 0 ? short(row[roles.workshops]) : ""}
-                              </Table.Td>
-                              <Table.Td ta="right" c={C.body} style={NUM}>
-                                {roles.whTotal >= 0 ? short(row[roles.whTotal]) : ""}
-                              </Table.Td>
                             </>
                           )}
                           <Table.Td><StatusMark status={s} label={statusLabel(s)} hint={t("hisobot.unknownHint")} /></Table.Td>
@@ -471,19 +479,6 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
                   })}
                   {visible.length === 0 && <Empty colSpan={cols} text={emptyText} />}
                 </Table.Tbody>
-                {showFoot && (
-                  <Table.Tfoot>
-                    <Table.Tr style={{ background: C.soft }}>
-                      <Table.Td />
-                      <Table.Td fw={700}>{show(report.total?.find((v) => v !== null) ?? null)}</Table.Td>
-                      <Table.Td colSpan={4} />
-                      <Table.Td ta="right" fw={700} style={NUM}>
-                        {show(footTotal, report.totalDec?.[roles.whTotal] ?? null)}
-                      </Table.Td>
-                      <Table.Td colSpan={2} />
-                    </Table.Tr>
-                  </Table.Tfoot>
-                )}
               </Table>
           </Box>
 
@@ -628,7 +623,7 @@ function StatusMark({ status, label, hint }: { status: Status; label: string; hi
   const mark = (
     <Group gap={6} wrap="nowrap" style={{ flex: "none" }}>
       <Box style={{ width: 7, height: 7, borderRadius: 4, background: STATUS_COLOR[status], flex: "none" }} />
-      <Text size="sm" fw={500} c={STATUS_COLOR[status]} style={{ whiteSpace: "nowrap" }}>{label}</Text>
+      <Text size="sm" fw={700} c={STATUS_COLOR[status]} style={{ whiteSpace: "nowrap" }}>{label}</Text>
     </Group>
   );
   if (status !== "unknown") return mark;
