@@ -1,6 +1,8 @@
-/* Новогоднее оформление (NewYear.tsx). Само включается 20 декабря и гаснет
-   после 10 января; чтобы убрать совсем — удалить этот файл и компонент. */
+/* Новогоднее оформление (NewYear.tsx). Включается 20 декабря и гаснет после
+   10 января (lib/new-year.ts); картинки — public/ny. */
 
+/* ── Снег: дальний мелкий, средний и ближний размытый. Слой падает, а его
+   обёртка чуть покачивается — хлопья не летят по линейке. ── */
 .ny-snow {
   position: absolute;
   inset: 0;
@@ -8,125 +10,124 @@
   pointer-events: none;
 }
 .ny-snow i {
-  --t: 220px;
+  position: absolute;
+  inset: 0 -30px;
+  animation: ny-sway 7s ease-in-out infinite alternate;
+}
+.ny-snow i::before {
+  --t: 420px;
+  content: "";
   position: absolute;
   inset: calc(var(--t) * -1) 0 0;
-  background-size: var(--t) var(--t);
-  animation: ny-fall 11s linear infinite;
-}
-.ny-snow i:nth-child(1) {
-  background-image:
-    radial-gradient(circle at 24px 40px, #fff 1.3px, transparent 1.8px),
-    radial-gradient(circle at 150px 96px, #fff 1px, transparent 1.5px),
-    radial-gradient(circle at 88px 178px, #fff 1.3px, transparent 1.8px);
-  opacity: 0.45;
+  background: url(/ny/snow1.webp) 0 0 / var(--t) var(--t);
+  animation: ny-fall 24s linear infinite;
 }
 .ny-snow i:nth-child(2) {
-  --t: 310px;
-  background-image:
-    radial-gradient(circle at 60px 70px, #fff 2px, transparent 2.6px),
-    radial-gradient(circle at 240px 190px, #fff 1.7px, transparent 2.3px),
-    radial-gradient(circle at 130px 280px, #fff 2px, transparent 2.6px);
-  animation-duration: 10s;
-  opacity: 0.6;
+  animation-duration: 5.5s;
+  animation-delay: -2s;
+}
+.ny-snow i:nth-child(2)::before {
+  --t: 560px;
+  background-image: url(/ny/snow2.webp);
+  animation-duration: 17s;
 }
 .ny-snow i:nth-child(3) {
-  --t: 430px;
-  background-image:
-    radial-gradient(circle at 330px 110px, #fff 2.8px, transparent 3.6px),
-    radial-gradient(circle at 96px 320px, #fff 2.5px, transparent 3.3px);
-  animation-duration: 9s;
-  opacity: 0.7;
+  animation-duration: 4.6s;
+  animation-delay: -3s;
+}
+.ny-snow i:nth-child(3)::before {
+  --t: 760px;
+  background-image: url(/ny/snow3.webp);
+  animation-duration: 13s;
 }
 @keyframes ny-fall {
   to {
     transform: translate3d(0, var(--t), 0);
   }
 }
+@keyframes ny-sway {
+  from {
+    transform: translate3d(-14px, 0, 0);
+  }
+  to {
+    transform: translate3d(14px, 0, 0);
+  }
+}
 
-/* Огоньки мигают ступенькой: рисунок перерисовывается два раза за цикл,
-   а не шестьдесят раз в секунду. */
-.ny-blink {
-  animation: ny-blink 1.8s steps(1) infinite;
-}
-.ny-blink--b {
-  animation-delay: -0.9s;
-}
-@keyframes ny-blink {
-  0% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.3;
-  }
-}
+/* ── Поезд: --h — высота картинки (6,3 м), всё остальное от неё ── */
 .ny-train {
-  display: block;
+  position: relative;
+  display: flex;
+  height: var(--h);
+}
+.ny-loco,
+.ny-coach {
+  position: relative;
+  flex: none;
   height: 100%;
-  width: auto;
-  font-family: inherit;
+  background-size: 100% 100%;
+}
+.ny-loco {
+  aspect-ratio: 828 / 252;
+  background-image: url(/ny/loco.webp);
+}
+.ny-coach {
+  aspect-ratio: 908 / 252;
+  background-image: url(/ny/coach.webp);
+}
+.ny-coach b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #15408f;
+  font-size: calc(var(--h) * 0.215);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  opacity: 0.92;
+}
+/* свет фар */
+.ny-train::before {
+  content: "";
+  position: absolute;
+  right: calc(100% - var(--h) * 0.14);
+  bottom: 0;
+  width: calc(var(--h) * 2.4);
+  height: calc(var(--h) * 0.62);
+  background: linear-gradient(270deg, rgb(255 238 200 / 0.5), rgb(255 238 200 / 0));
+  clip-path: polygon(100% 44%, 0 0, 0 100%, 100% 58%);
+  filter: blur(4px);
 }
 
 /* ── Вход ── */
 .ny-scene {
+  --w: max(100vw, 1300px);
+  --land: calc(var(--w) * 0.21875);
+  --h: calc(var(--w) * 0.083);
   position: absolute;
   inset: 0;
   z-index: 1;
   overflow: hidden;
   pointer-events: none;
 }
-.ny-scene__ground {
+.ny-scene__land {
   position: absolute;
-  inset: calc(100svh - 150px) 0 0;
+  inset: calc(100svh - var(--land)) 0 0;
+  background: url(/ny/login.webp) 50% 0 / var(--w) var(--land) no-repeat;
 }
 /* ниже первого экрана снег темнеет к описанию системы */
-.ny-scene__ground::after {
+.ny-scene__land::after {
   content: "";
   position: absolute;
-  inset: 119px 0 0;
-  background: linear-gradient(180deg, #28508f, #10254a 220px);
-}
-.ny-scene__ground > svg:first-child {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 120px;
-}
-.ny-fir {
-  position: absolute;
-  top: 8px;
-  left: 5%;
-  height: 74px;
-}
-.ny-fir--2 {
-  top: -2px;
-  left: 11%;
-  height: 92px;
-}
-.ny-fir--3 {
-  top: -6px;
-  left: 92%;
-  height: 80px;
-}
-.ny-fir--lit {
-  top: -94px;
-  left: 81%;
-  height: 176px;
-}
-.ny-scene__rail {
-  position: absolute;
-  top: calc(100svh - 92px);
-  left: 0;
-  right: 0;
-  height: 62px;
-  border-bottom: 3px solid #9db8e6;
+  inset: calc(var(--land) - 1px) 0 0;
+  background: linear-gradient(180deg, #7f9bd0, #10254a 230px);
 }
 .ny-scene__run {
   position: absolute;
+  top: calc(100svh - var(--h) - var(--w) * 0.0105);
   left: 100%;
-  height: 100%;
-  animation: ny-pass 30s linear infinite;
+  animation: ny-pass 34s linear infinite;
 }
 @keyframes ny-pass {
   88%,
@@ -136,16 +137,21 @@
 }
 @media (max-width: 47.99em) {
   /* карточка занимает весь экран — поезд идёт по её верхнему краю */
-  .ny-scene__ground {
+  .ny-scene {
+    --w: 560px;
+    --h: 42px;
+  }
+  .ny-scene__land {
+    inset: auto 0 0;
+    height: var(--land);
+    background-position-x: 80%;
+  }
+  .ny-scene__land::after {
     display: none;
   }
-  .ny-scene__rail {
-    top: calc(env(safe-area-inset-top, 0px) + 30px);
-    height: 34px;
-    border: 0;
-  }
   .ny-scene__run {
-    animation-duration: 18s;
+    top: calc(env(safe-area-inset-top, 0px) + 24px);
+    animation-duration: 20s;
   }
   /* переключатель языка полупрозрачный: без фона поезд просвечивал бы в нём */
   .ny-scene + div {
@@ -156,31 +162,21 @@
 
 /* ── Главная ── */
 .ny-banner {
+  --h: 66px;
   position: relative;
-  display: flex;
-  align-items: center;
-  height: 104px;
+  height: 124px;
   margin-bottom: 16px;
-  padding: 0 24px;
   overflow: hidden;
   border-radius: 14px;
-  background: linear-gradient(100deg, #0d1a38, #17386f 65%, #24508f);
+  background:
+    linear-gradient(100deg, rgb(11 23 51 / 0.92) 8%, rgb(11 23 51 / 0) 58%),
+    url(/ny/banner.webp) 100% 100% / cover no-repeat,
+    linear-gradient(180deg, #0b1733, #1d3f7c);
   color: #fff;
-}
-/* снег на земле, по нему рельсы */
-.ny-banner::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 16px;
-  border-top: 2px solid #9db8e6;
-  background: #e4edfb;
 }
 .ny-banner__text {
   position: relative;
-  z-index: 1;
-  flex: none;
-  margin-bottom: 14px;
+  padding: 15px 24px;
 }
 .ny-banner__text b {
   display: block;
@@ -190,72 +186,78 @@
   text-wrap: balance;
 }
 .ny-banner__text span {
-  color: #bfd0ee;
+  color: #cddaf2;
   font-size: 13.5px;
 }
 .ny-banner__train {
   position: absolute;
-  right: 20px;
-  bottom: 16px;
-  height: 58px;
-  animation: ny-arrive 3.2s cubic-bezier(0.12, 0.7, 0.2, 1) 0.3s backwards;
+  right: 92px;
+  bottom: 5px;
+  animation: ny-arrive 4.2s cubic-bezier(0.1, 0.65, 0.15, 1) 0.3s backwards;
 }
 @keyframes ny-arrive {
   from {
-    transform: translate3d(calc(100% + 40px), 0, 0);
+    transform: translate3d(calc(100% + 100px), 0, 0);
   }
 }
-@media (max-width: 75em) {
-  .ny-banner__train {
-    height: 46px;
+@media (max-width: 80em) {
+  .ny-banner {
+    --h: 54px;
   }
 }
 @media (max-width: 61.99em) {
   .ny-banner {
-    align-items: flex-start;
-    height: 126px;
-    padding: 14px 16px;
+    --h: 48px;
+    background:
+      linear-gradient(180deg, rgb(11 23 51 / 0.94) 38%, rgb(11 23 51 / 0) 66%),
+      url(/ny/banner.webp) 100% 100% / cover no-repeat,
+      #1d3f7c;
+  }
+  .ny-banner__text {
+    padding: 13px 16px;
   }
   .ny-banner__text b {
     font-size: 19px;
   }
+  /* на телефоне у перрона остаются вагоны с годом, локомотив проехал дальше */
   .ny-banner__train {
-    right: 12px;
-    height: 34px;
+    right: 6px;
   }
 }
 
 /* ── Гирлянда под шапкой ── */
 .ny-garland {
   position: absolute;
-  top: 100%;
+  top: calc(100% - 6px);
   left: 0;
   right: 0;
-  height: 24px;
+  height: 31px;
   pointer-events: none;
 }
 .ny-garland i {
   position: absolute;
   inset: 0;
-  background-repeat: repeat-x;
-}
-@media (max-width: 47.99em) {
-  .ny-garland i {
-    background-size: auto 17px;
-  }
+  background: url(/ny/garland0.webp) 0 0 / auto 100% repeat-x;
 }
 .ny-garland i:nth-child(n + 2) {
-  animation: ny-glow 2.6s ease-in-out infinite alternate;
+  background-image: url(/ny/garlandA.webp);
+  animation: ny-glow 2.8s ease-in-out infinite alternate;
 }
 .ny-garland i:nth-child(3) {
-  animation-delay: -2.6s;
+  background-image: url(/ny/garlandB.webp);
+  animation-delay: -2.8s;
 }
 @keyframes ny-glow {
   from {
     opacity: 1;
   }
   to {
-    opacity: 0.05;
+    opacity: 0;
+  }
+}
+@media (max-width: 47.99em) {
+  .ny-garland {
+    height: 26px;
   }
 }
 
@@ -276,33 +278,30 @@
   z-index: -1;
 }
 .ny-side .ny-snow {
-  opacity: 0.55;
+  opacity: 0.6;
 }
-.ny-side__ground {
+.ny-side__land {
   position: absolute;
-  inset: auto 0 0;
-  height: 62px;
+  bottom: 0;
+  left: 0;
+  width: 280px;
+  aspect-ratio: 280 / 150;
+  background: url(/ny/side.webp) 0 0 / 100% 100%;
 }
-.ny-side__ground > svg:last-child {
+/* на телефоне меню шире картинки: правый край растворяем */
+.m-menu .ny-side__land {
+  mask-image: linear-gradient(90deg, #000 72%, transparent);
+}
+/* под подписью снег темнее, чтобы её было видно */
+.ny-side__land::after {
+  content: "";
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  inset: 45% 0 0;
+  background: linear-gradient(180deg, rgb(10 24 56 / 0), rgb(10 24 56 / 0.82) 60%);
 }
-.ny-side__fir {
-  position: absolute;
-  bottom: 40px;
-  left: 14px;
-  height: 46px;
-}
-.ny-side__fir:nth-child(2) {
-  left: 196px;
-  bottom: 42px;
-  height: 68px;
-}
-.ny-side__fir:nth-child(3) {
-  left: 244px;
-  height: 40px;
+.app-navbar:has(> .ny-side) > :last-child p,
+.m-menu:has(> .ny-side) .m-menu__foot {
+  color: rgb(255 255 255 / 0.85) !important;
 }
 
 /* ── Логотип ── */
@@ -312,16 +311,18 @@
 }
 .ny-cap {
   position: absolute;
-  top: -9%;
-  left: 1%;
-  width: 31%;
-  transform: rotate(-16deg);
+  top: -14%;
+  left: -1%;
+  width: 34%;
+  aspect-ratio: 100 / 86;
+  background: url(/ny/cap.webp) 0 0 / 100% 100%;
+  transform: rotate(-15deg);
   pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ny-snow i,
-  .ny-blink,
+  .ny-snow i::before,
   .ny-garland i,
   .ny-banner__train {
     animation: none !important;
