@@ -1267,6 +1267,10 @@ body .mantine-Notification-closeButton:hover {
   color: var(--mantine-color-text);
   font-variant-numeric: tabular-nums;
 }
+.stk-stats[data-n="6"] button,
+.stk-stats[data-n="7"] button {
+  padding-inline: 12px;
+}
 /* число — цветом состояния, выбранное — заливкой того же цвета */
 .stk-stats button {
   --c: var(--mantine-color-steel-7);
@@ -1386,6 +1390,10 @@ summary.stk-row::-webkit-details-marker {
   overflow: hidden;
   font-size: 12.5px;
   text-overflow: ellipsis;
+}
+.stk-out {
+  font-weight: 700;
+  color: #7f1d1d;
 }
 .stk-row__where em {
   flex: none;
@@ -1553,7 +1561,8 @@ details[open] > .stk-row .stk-row__arrow {
   .stk-stats[data-n="3"] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .stk-stats[data-n="5"] button:first-child {
+  .stk-stats[data-n="5"] button:first-child,
+  .stk-stats[data-n="7"] button:first-child {
     grid-column: 1 / -1;
   }
   .stk-stats button,

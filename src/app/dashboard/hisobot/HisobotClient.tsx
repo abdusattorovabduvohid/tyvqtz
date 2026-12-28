@@ -21,7 +21,7 @@ import {
 import { Page } from "@/components/Page";
 import { useI18n } from "@/components/I18nProvider";
 import type { Cell, Dec, Report } from "@/lib/hisobot";
-import { holds, isErr, placesOf, stockState, type Place } from "@/lib/stock";
+import { holds, isErr, placesOf, stockState, type Place, type StockState } from "@/lib/stock";
 import { TelegramLink, TelegramSend } from "./TelegramLink";
 import { GridTable, Stats, Toolbar, type StockView } from "./StockKit";
 import { IdleStock } from "./IdleStock";
@@ -43,21 +43,24 @@ const C = {
   line: "var(--mantine-color-gray-3)",
   lineSoft: "var(--mantine-color-gray-2)",
   soft: "var(--mantine-color-gray-0)",
+  out: "#7f1d1d",
   low: "#dc2626",
   ok: "#0d9488",
   high: "#d97706",
   unknown: "#64748b",
 };
 
-// unknown — 1С вместо остатка написала «ошибка конвертации» (см. stock.ts).
-type Status = "low" | "ok" | "high" | "unknown";
+// Что значит каждое состояние — см. stock.ts.
+type Status = StockState;
 type Filter = "all" | Status;
 /** Разделы страницы; в адресе — ?bolim=… */
 export type Section = "hammasi" | "nazorat" | "yotgan";
 
-const STATUS_COLOR: Record<Status, string> = { low: C.low, ok: C.ok, high: C.high, unknown: C.unknown };
-// Счётчики сводки. «Неизвестно» — не счётчик, а отдельная плашка под ней.
-const STATUSES: Status[] = ["low", "ok", "high"];
+const STATUS_COLOR: Record<Status, string> = {
+  out: C.out, low: C.low, ok: C.ok, high: C.high, none: C.unknown, unknown: C.unknown,
+};
+// Счётчики сводки; «без нормы» и «неизвестно» добавляются, только если есть.
+const STATUSES: Status[] = ["out", "low", "ok", "high"];
 
 const NUM: React.CSSProperties = { fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
 
@@ -106,12 +109,8 @@ const round = (n: number) => Math.round(n * 1e9) / 1e9;
 
 // ─── Состояние запаса ───
 
-// Правило общее с телеграмом (stock.ts): пустой остаток — ноль, такая
-// позиция тоже ниже минимума; ошибка 1С вместо остатка — «неизвестно».
-function statusOf(row: Cell[], r: Report["roles"]): Status {
-  const s = stockState(row[r.rest], row[r.min], row[r.max]);
-  return s === "out" ? "low" : s;
-}
+// Правило общее с телеграмом (stock.ts).
+const statusOf = (row: Cell[], r: Report["roles"]): Status => stockState(row[r.rest], row[r.min], row[r.max]);
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
@@ -173,7 +172,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
   }, [report, place]);
 
   const counts = useMemo(() => {
-    const c: Record<Status, number> = { low: 0, ok: 0, high: 0, unknown: 0 };
+    const c: Record<Status, number> = { out: 0, low: 0, ok: 0, high: 0, none: 0, unknown: 0 };
     if (statuses.length) scope.forEach((i) => c[statuses[i]]++);
     return c;
   }, [scope, statuses]);
@@ -243,7 +242,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
     url.searchParams.delete("joy");
     window.history.replaceState(window.history.state, "", url);
   };
-  const low = statuses.filter((x) => x === "low").length;
+  const countOf = (s: Status) => statuses.filter((x) => x === s).length;
   const idleTotal = idle.reduce((n, d) => n + d.items.length, 0);
   const idleOf = (c: "dead" | "slow") =>
     idle.reduce((n, d) => n + d.items.filter((it) => itemClass(it, d.asOf) === c).length, 0);
@@ -256,7 +255,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
       : []),
     {
       key: "nazorat" as const, Icon: IconGauge, n: report.rows.length,
-      label: t("hisobot.section.stock"), sub: t("tile.check", { n: low }),
+      label: t("hisobot.section.stock"), sub: t("tile.check", { out: countOf("out"), low: countOf("low") }),
     },
     ...(idle.length
       ? [{
@@ -340,6 +339,12 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
               ...STATUSES.map((s) => ({
                 key: s, value: counts[s], label: t(`hisobot.kpi.${s}`), color: STATUS_COLOR[s],
               })),
+              ...(counts.none > 0 || filter === "none"
+                ? [{
+                    key: "none", value: counts.none, label: t("hisobot.kpi.none"),
+                    color: C.unknown, hint: t("hisobot.noneHint"),
+                  }]
+                : []),
               // 1С не смогла сложить разные единицы — показываем, только если такие есть
               ...(counts.unknown > 0 || filter === "unknown"
                 ? [{
@@ -421,7 +426,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
                         <Text size="sm" fw={place ? 500 : 600} c={place ? C.body : undefined} style={NUM}>
                           {restText(i)}
                         </Text>
-                        {s !== "unknown" && (
+                        {s !== "unknown" && s !== "none" && !!(num(row[roles.min]) || num(row[roles.max])) && (
                           <Box mt={6} ml="auto" w={120}>
                             <Gauge
                               rest={num(row[roles.rest]) ?? 0}
@@ -459,7 +464,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
                               {restCell}
                             </>
                           )}
-                          <Table.Td><StatusMark status={s} label={statusLabel(s)} hint={t("hisobot.unknownHint")} /></Table.Td>
+                          <Table.Td><StatusMark status={s} label={statusLabel(s)} hint={t(s === "none" ? "hisobot.noneHint" : "hisobot.unknownHint")} /></Table.Td>
                           <Table.Td>
                             <IconChevronDown
                               size={18}
@@ -516,7 +521,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
                         {["№ " + show(row[roles.num], 0), show(row[roles.code])].filter(Boolean).join(" · ")}
                       </Text>
                     </Box>
-                    <StatusMark status={s} label={statusLabel(s)} hint={t("hisobot.unknownHint")} />
+                    <StatusMark status={s} label={statusLabel(s)} hint={t(s === "none" ? "hisobot.noneHint" : "hisobot.unknownHint")} />
                   </Group>
                   <Group justify="space-between" align="flex-end" mt="sm" wrap="nowrap">
                     <Box style={{ minWidth: 0 }}>
@@ -540,7 +545,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
                       </Text>
                     </Box>
                   </Group>
-                  {s !== "unknown" && (
+                  {s !== "unknown" && s !== "none" && !!(num(row[roles.min]) || num(row[roles.max])) && (
                     <Box mt={8}>
                       <Gauge
                         rest={num(row[roles.rest]) ?? 0}
@@ -628,7 +633,7 @@ function StatusMark({ status, label, hint }: { status: Status; label: string; hi
       <Text size="sm" fw={700} c={STATUS_COLOR[status]} style={{ whiteSpace: "nowrap" }}>{label}</Text>
     </Group>
   );
-  if (status !== "unknown") return mark;
+  if (status !== "unknown" && status !== "none") return mark;
   return (
     <Tooltip label={hint} withArrow multiline w={280}>
       {mark}
@@ -722,9 +727,9 @@ function Breakdown({ report, i, status, places, place, t }: {
   let gap: { text: string; color: string } | null = null;
   if (status === "unknown") {
     gap = { text: t("hisobot.unknownHint"), color: C.unknown };
-  } else if (status === "low" && min !== null) {
+  } else if ((status === "low" || status === "out") && min !== null && min > 0) {
     const d = maxDec(dec[roles.min], dec[roles.rest] ?? 0);
-    gap = { text: t("hisobot.shortage", { v: show(round(min - rest), d), unit }), color: C.low };
+    gap = { text: t("hisobot.shortage", { v: show(round(min - rest), d), unit }), color: STATUS_COLOR[status] };
   } else if (status === "high" && max !== null) {
     const d = maxDec(dec[roles.max], dec[roles.rest]);
     gap = { text: t("hisobot.excess", { v: show(round(rest - max), d), unit }), color: C.high };

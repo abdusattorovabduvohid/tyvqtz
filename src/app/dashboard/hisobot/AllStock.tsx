@@ -186,7 +186,9 @@ function Row({ it, here, data }: { it: AllItem; here: AllItem["where"]; data: Da
         <span className="stk-row__code">{it.code}</span>
         <span className="stk-row__name">{it.name}</span>
         <span className="stk-row__where">
-          {spots.length > 0 && <span>{nameOf(first)}</span>}
+          {spots.length > 0
+            ? <span>{nameOf(first)}</span>
+            : <span className="stk-out">{t("hisobot.status.out")}</span>}
           {spots.length > 1 && <em>+{spots.length - 1}</em>}
         </span>
         <span className="stk-row__qty"><Qty where={here} /></span>

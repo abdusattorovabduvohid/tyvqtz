@@ -199,7 +199,7 @@ function itemLines(n: number, it: Item, prev: Item | null, mark = ""): string {
   const head = `${n}. ${it.name}${it.code ? ` · ${it.code}` : ""}${mark ? ` — ${mark}` : ""}`;
   const was = prev && prev.rest !== it.rest ? ` (oldin ${fmt(prev.rest, prev.restDec)})` : "";
   const facts = [`Qoldiq: ${fmt(it.rest, it.restDec)}${u}${was}`];
-  if ((it.state === "out" || it.state === "low") && it.min !== null) {
+  if ((it.state === "out" || it.state === "low") && it.min !== null && it.min > 0) {
     facts.push(
       `Min: ${fmt(it.min, it.minDec)}`,
       `Yetishmaydi: ${fmt(round(it.min - it.rest), maxDec(it.minDec, it.restDec))}${u}`
@@ -283,15 +283,17 @@ export function buildMessage(
   }
 
   if (daily) {
-    const c = { unknown: 0, out: 0, low: 0, ok: 0, high: 0 };
+    const c = { unknown: 0, out: 0, low: 0, ok: 0, high: 0, none: 0 };
     items.forEach((it) => c[it.state]++);
     chunks.push(
       "",
       "**Umumiy holat**",
       `Jami pozitsiya: ${items.length}`,
-      `🔴 Minimumdan kam: ${c.low + c.out}${c.out ? ` (shundan qoldig‘i yo‘q: ${c.out})` : ""}`,
+      `⛔ Tugagan: ${c.out}`,
+      `🔴 Minimumdan kam: ${c.low}`,
       `🟠 Maksimumdan ortiq: ${c.high}`,
       `🟢 Me’yorida: ${c.ok}`,
+      ...(c.none ? [`⚪ Min/maks belgilanmagan: ${c.none}`] : []),
       ...(c.unknown ? [`⚠️ 1C hisoblay olmadi: ${c.unknown}`] : [])
     );
   }

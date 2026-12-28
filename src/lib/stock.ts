@@ -16,15 +16,23 @@ export const isErr = (v: Cell | undefined): boolean => typeof v === "string" && 
 
 // ─── Состояние позиции ───
 
-/** unknown — 1С не дала число; out — частный случай low: остатка нет совсем. */
-export type StockState = "unknown" | "out" | "low" | "ok" | "high";
+/**
+ * out — остатка нет совсем (это «закончилось», а не «мало»); none — остаток
+ * есть, но мин./макс. в 1С не заданы: ни «норма», ни «мало» сказать нельзя;
+ * unknown — 1С не дала число.
+ */
+export type StockState = "unknown" | "out" | "low" | "ok" | "high" | "none";
 
 /** Пустой остаток в 1С — ноль; текст вместо остатка — «неизвестно». */
 export function stockState(rest: Cell, min: Cell, max: Cell): StockState {
   if (typeof rest === "string") return "unknown";
   const r = rest ?? 0;
-  if (typeof min === "number" && min > 0 && r < min) return r <= 0 ? "out" : "low";
-  if (typeof max === "number" && max > 0 && r > max) return "high";
+  if (r <= 0) return "out";
+  const lo = typeof min === "number" && min > 0 ? min : null;
+  const hi = typeof max === "number" && max > 0 ? max : null;
+  if (lo === null && hi === null) return "none";
+  if (lo !== null && r < lo) return "low";
+  if (hi !== null && r > hi) return "high";
   return "ok";
 }
 
