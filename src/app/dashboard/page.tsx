@@ -9,6 +9,7 @@ import { AttentionPanel } from "@/components/AttentionPanel";
 import { ActivityFeed } from "@/components/ActivityFeed";
 import { ActiveWagons } from "@/components/ActiveWagons";
 import { PendingBanner } from "@/components/PendingBanner";
+import { NewYearBanner } from "@/components/NewYear";
 import { pendingCounts } from "@/lib/pending";
 import {
   buildCounts,
@@ -83,6 +84,7 @@ export default async function DashboardHome() {
   return (
     <Page>
       <PendingBanner counts={pending} />
+      <NewYearBanner />
       <WagonStats counts={buildCounts(wagons)} series={buildSeries(wagons)} />
 
       <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md" mb="md">

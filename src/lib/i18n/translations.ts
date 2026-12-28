@@ -59,6 +59,10 @@ const ru: Dict = {
   // бренд / шапка
   "brand.title": "АО ''Ташкентский завод по строительству и ремонту пассажирских вагонов''",
   "shell.home": "Главная",
+  "ny.left": "До Нового {y} года осталось дней: {n}",
+  "ny.tomorrow": "Завтра Новый {y} год!",
+  "ny.happy": "С Новым {y} годом!",
+  "ny.wish": "Желаем всем на заводе здоровья и удачи",
   "shell.myStages": "Мои этапы",
   "shell.logout": "Выйти",
   "shell.menu": "Меню",
@@ -828,6 +832,10 @@ const uz: Dict = {
 
   "brand.title": "''Toshkent yo‘lovchi vagonlarini qurish va ta’mirlash zavodi'' AJ",
   "shell.home": "Bosh sahifa",
+  "ny.left": "Yangi {y}-yilga {n} kun qoldi",
+  "ny.tomorrow": "Ertaga Yangi {y}-yil!",
+  "ny.happy": "Yangi {y}-yil muborak!",
+  "ny.wish": "Zavod jamoasiga sog‘lik va omad tilaymiz",
   "shell.myStages": "Mening bosqichlarim",
   "shell.logout": "Chiqish",
   "shell.menu": "Menyu",

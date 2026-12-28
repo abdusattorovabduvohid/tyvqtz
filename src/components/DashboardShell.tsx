@@ -43,6 +43,7 @@ import { NOTIFICATIONS_UI_ENABLED } from "@/lib/features";
 import { useI18n } from "./I18nProvider";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { Logo } from "./Logo";
+import { Garland, LogoCap, MenuSnow } from "./NewYear";
 import { pickName } from "@/lib/i18n/translations";
 import { revealDelay, prefersReducedMotion } from "@/lib/anim";
 import { BASE_PAGES, pageVisible } from "@/lib/permissions";
@@ -169,6 +170,7 @@ function MobileMenu({
       data-shown={phase !== "closed" || undefined}
       inert={!open}
     >
+      <MenuSnow />
       <div className="m-menu__top">
         <div style={{ minWidth: 0 }}>
           <div className="m-menu__name">{userName}</div>
@@ -413,7 +415,7 @@ export function DashboardShell({
                   />
                 )}
               </Box>
-              <Logo height={40} />
+              <LogoCap><Logo height={40} /></LogoCap>
             </Group>
 
             <Group gap="sm" wrap="nowrap">
@@ -464,6 +466,7 @@ export function DashboardShell({
             </Menu>
             </Group>
           </Group>
+          <Garland />
         </AppShell.Header>
 
         <AppShell.Navbar
@@ -475,6 +478,7 @@ export function DashboardShell({
             color: "rgba(255,255,255,0.75)",
           }}
         >
+          <MenuSnow />
           <AppShell.Section grow component={ScrollArea}>
             {items.map((item, i) => {
               const active =

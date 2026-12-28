@@ -1,0 +1,339 @@
+/* Новогоднее оформление (NewYear.tsx). Само включается 20 декабря и гаснет
+   после 10 января; чтобы убрать совсем — удалить этот файл и компонент. */
+
+.ny-snow {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ny-snow i {
+  --t: 220px;
+  position: absolute;
+  inset: calc(var(--t) * -1) 0 0;
+  background-size: var(--t) var(--t);
+  animation: ny-fall 11s linear infinite;
+}
+.ny-snow i:nth-child(1) {
+  background-image:
+    radial-gradient(circle at 24px 40px, #fff 1.3px, transparent 1.8px),
+    radial-gradient(circle at 150px 96px, #fff 1px, transparent 1.5px),
+    radial-gradient(circle at 88px 178px, #fff 1.3px, transparent 1.8px);
+  opacity: 0.45;
+}
+.ny-snow i:nth-child(2) {
+  --t: 310px;
+  background-image:
+    radial-gradient(circle at 60px 70px, #fff 2px, transparent 2.6px),
+    radial-gradient(circle at 240px 190px, #fff 1.7px, transparent 2.3px),
+    radial-gradient(circle at 130px 280px, #fff 2px, transparent 2.6px);
+  animation-duration: 10s;
+  opacity: 0.6;
+}
+.ny-snow i:nth-child(3) {
+  --t: 430px;
+  background-image:
+    radial-gradient(circle at 330px 110px, #fff 2.8px, transparent 3.6px),
+    radial-gradient(circle at 96px 320px, #fff 2.5px, transparent 3.3px);
+  animation-duration: 9s;
+  opacity: 0.7;
+}
+@keyframes ny-fall {
+  to {
+    transform: translate3d(0, var(--t), 0);
+  }
+}
+
+/* Огоньки мигают ступенькой: рисунок перерисовывается два раза за цикл,
+   а не шестьдесят раз в секунду. */
+.ny-blink {
+  animation: ny-blink 1.8s steps(1) infinite;
+}
+.ny-blink--b {
+  animation-delay: -0.9s;
+}
+@keyframes ny-blink {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+.ny-train {
+  display: block;
+  height: 100%;
+  width: auto;
+  font-family: inherit;
+}
+
+/* ── Вход ── */
+.ny-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ny-scene__ground {
+  position: absolute;
+  inset: calc(100svh - 150px) 0 0;
+}
+/* ниже первого экрана снег темнеет к описанию системы */
+.ny-scene__ground::after {
+  content: "";
+  position: absolute;
+  inset: 119px 0 0;
+  background: linear-gradient(180deg, #28508f, #10254a 220px);
+}
+.ny-scene__ground > svg:first-child {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 120px;
+}
+.ny-fir {
+  position: absolute;
+  top: 8px;
+  left: 5%;
+  height: 74px;
+}
+.ny-fir--2 {
+  top: -2px;
+  left: 11%;
+  height: 92px;
+}
+.ny-fir--3 {
+  top: -6px;
+  left: 92%;
+  height: 80px;
+}
+.ny-fir--lit {
+  top: -94px;
+  left: 81%;
+  height: 176px;
+}
+.ny-scene__rail {
+  position: absolute;
+  top: calc(100svh - 92px);
+  left: 0;
+  right: 0;
+  height: 62px;
+  border-bottom: 3px solid #9db8e6;
+}
+.ny-scene__run {
+  position: absolute;
+  left: 100%;
+  height: 100%;
+  animation: ny-pass 30s linear infinite;
+}
+@keyframes ny-pass {
+  88%,
+  to {
+    transform: translate3d(calc(-100vw - 100%), 0, 0);
+  }
+}
+@media (max-width: 47.99em) {
+  /* карточка занимает весь экран — поезд идёт по её верхнему краю */
+  .ny-scene__ground {
+    display: none;
+  }
+  .ny-scene__rail {
+    top: calc(env(safe-area-inset-top, 0px) + 30px);
+    height: 34px;
+    border: 0;
+  }
+  .ny-scene__run {
+    animation-duration: 18s;
+  }
+  /* переключатель языка полупрозрачный: без фона поезд просвечивал бы в нём */
+  .ny-scene + div {
+    border-radius: 10px;
+    background: #1a3a75;
+  }
+}
+
+/* ── Главная ── */
+.ny-banner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 104px;
+  margin-bottom: 16px;
+  padding: 0 24px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: linear-gradient(100deg, #0d1a38, #17386f 65%, #24508f);
+  color: #fff;
+}
+/* снег на земле, по нему рельсы */
+.ny-banner::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 16px;
+  border-top: 2px solid #9db8e6;
+  background: #e4edfb;
+}
+.ny-banner__text {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin-bottom: 14px;
+}
+.ny-banner__text b {
+  display: block;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.ny-banner__text span {
+  color: #bfd0ee;
+  font-size: 13.5px;
+}
+.ny-banner__train {
+  position: absolute;
+  right: 20px;
+  bottom: 16px;
+  height: 58px;
+  animation: ny-arrive 3.2s cubic-bezier(0.12, 0.7, 0.2, 1) 0.3s backwards;
+}
+@keyframes ny-arrive {
+  from {
+    transform: translate3d(calc(100% + 40px), 0, 0);
+  }
+}
+@media (max-width: 75em) {
+  .ny-banner__train {
+    height: 46px;
+  }
+}
+@media (max-width: 61.99em) {
+  .ny-banner {
+    align-items: flex-start;
+    height: 126px;
+    padding: 14px 16px;
+  }
+  .ny-banner__text b {
+    font-size: 19px;
+  }
+  .ny-banner__train {
+    right: 12px;
+    height: 34px;
+  }
+}
+
+/* ── Гирлянда под шапкой ── */
+.ny-garland {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 24px;
+  pointer-events: none;
+}
+.ny-garland i {
+  position: absolute;
+  inset: 0;
+  background-repeat: repeat-x;
+}
+@media (max-width: 47.99em) {
+  .ny-garland i {
+    background-size: auto 17px;
+  }
+}
+.ny-garland i:nth-child(n + 2) {
+  animation: ny-glow 2.6s ease-in-out infinite alternate;
+}
+.ny-garland i:nth-child(3) {
+  animation-delay: -2.6s;
+}
+@keyframes ny-glow {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.05;
+  }
+}
+
+/* ── Меню ── */
+.ny-side {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.app-navbar > :not(.ny-side) {
+  position: relative;
+  z-index: 1;
+}
+.m-menu > .ny-side {
+  width: auto;
+  z-index: -1;
+}
+.ny-side .ny-snow {
+  opacity: 0.55;
+}
+.ny-side__ground {
+  position: absolute;
+  inset: auto 0 0;
+  height: 62px;
+}
+.ny-side__ground > svg:last-child {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ny-side__fir {
+  position: absolute;
+  bottom: 40px;
+  left: 14px;
+  height: 46px;
+}
+.ny-side__fir:nth-child(2) {
+  left: 196px;
+  bottom: 42px;
+  height: 68px;
+}
+.ny-side__fir:nth-child(3) {
+  left: 244px;
+  height: 40px;
+}
+
+/* ── Логотип ── */
+.ny-logo {
+  position: relative;
+  display: block;
+}
+.ny-cap {
+  position: absolute;
+  top: -9%;
+  left: 1%;
+  width: 31%;
+  transform: rotate(-16deg);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ny-snow i,
+  .ny-blink,
+  .ny-garland i,
+  .ny-banner__train {
+    animation: none !important;
+  }
+  .ny-scene__run {
+    left: 24px;
+    animation: none !important;
+  }
+}
+@media print {
+  .ny-garland,
+  .ny-banner {
+    display: none;
+  }
+}

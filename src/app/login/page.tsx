@@ -20,6 +20,7 @@ import { useI18n } from "@/components/I18nProvider";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Logo } from "@/components/Logo";
 import { LoginAbout } from "@/components/LoginAbout";
+import { LoginScene, LogoCap } from "@/components/NewYear";
 
 // цветные пятна фона (aurora)
 const BLOBS = [
@@ -175,6 +176,8 @@ function LoginContent() {
         }}
       />
 
+      <LoginScene />
+
       {/* В установленном приложении на iPhone страница начинается от самого
           верха экрана: без safe-area переключатель языка оказывался под
           часами и батареей, и тап по нему забирала система. */}
@@ -212,7 +215,7 @@ function LoginContent() {
             {/* логотип статичный, без «плавания» — бесконечная анимация тоже
                 нагружала композитор и добавляла лаг при вводе */}
             <div style={{ filter: "drop-shadow(0 12px 26px rgba(27,42,126,0.35))" }}>
-              <Logo height={104} style={{ height: "clamp(76px, 24vw, 104px)" }} />
+              <LogoCap><Logo height={104} style={{ height: "clamp(76px, 24vw, 104px)" }} /></LogoCap>
             </div>
 
             <Text
