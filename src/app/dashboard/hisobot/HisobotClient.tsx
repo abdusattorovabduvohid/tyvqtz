@@ -3,30 +3,24 @@
 import { Fragment, useMemo, useState } from "react";
 import {
   Box,
-  Button,
   Card,
   Group,
-  SegmentedControl,
   Stack,
   Table,
   Text,
-  TextInput,
   Title,
   Tooltip,
-  UnstyledButton,
 } from "@mantine/core";
 import {
-  IconAlertTriangle,
   IconChevronDown,
   IconFileSpreadsheet,
-  IconSearch,
 } from "@tabler/icons-react";
 import { Page } from "@/components/Page";
 import { useI18n } from "@/components/I18nProvider";
 import type { Cell, Dec, Report } from "@/lib/hisobot";
 import { holds, isErr, placesOf, stockState, type Place } from "@/lib/stock";
 import { TelegramLink, TelegramSend } from "./TelegramLink";
-import { PlaceTabs, type PlaceTab } from "./PlaceTabs";
+import { Stats, Toolbar, type StockView } from "./StockKit";
 import { IdleStock } from "./IdleStock";
 import { AllStock } from "./AllStock";
 import { MaterialUpload } from "./MaterialUpload";
@@ -50,24 +44,17 @@ const C = {
   ok: "#0d9488",
   high: "#d97706",
   unknown: "#64748b",
-  stale: "#b45309",
-  // предупреждение об ошибке 1С — приглушённый янтарь, не тревожный красный
-  warnBg: "#fffbeb",
-  warnLine: "#fde68a",
-  warnText: "#92400e",
 };
 
 // unknown — 1С вместо остатка написала «ошибка конвертации» (см. stock.ts).
 type Status = "low" | "ok" | "high" | "unknown";
 type Filter = "all" | Status;
-type View = "compact" | "full";
 /** Разделы страницы; в адресе — ?bolim=… */
 export type Section = "hammasi" | "nazorat" | "yotgan";
 
 const STATUS_COLOR: Record<Status, string> = { low: C.low, ok: C.ok, high: C.high, unknown: C.unknown };
 // Счётчики сводки. «Неизвестно» — не счётчик, а отдельная плашка под ней.
 const STATUSES: Status[] = ["low", "ok", "high"];
-const BAR: Status[] = ["low", "ok", "high", "unknown"];
 
 const NUM: React.CSSProperties = { fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
 
@@ -102,9 +89,11 @@ function show(v: Cell, dec: Dec = null): string {
   return typeof v === "number" ? numFmt(dec).format(v) : v;
 }
 
-/** То же для сводных колонок: ошибку 1С вместо числа показываем прочерком. */
-function showNum(v: Cell, dec: Dec = null): string {
-  return isErr(v) ? "—" : show(v, dec);
+const shortFmt = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 3 });
+/** Число для краткого вида: без хвоста нулей; ошибка 1С — прочерк. */
+function short(v: Cell): string {
+  if (v === null) return "";
+  return typeof v === "number" ? shortFmt.format(v) : isErr(v) ? "—" : v;
 }
 
 const num = (v: Cell) => (typeof v === "number" ? v : null);
@@ -147,7 +136,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const [view, setView] = useState<View>(report?.isStock ? "compact" : "full");
+  const [view, setView] = useState<StockView>(report?.isStock ? "compact" : "full");
   const [open, setOpen] = useState<Set<number>>(() => new Set());
   const [section, setSection] = useState<Section>(initialSection);
 
@@ -156,8 +145,8 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
     [report]
   );
 
-  // Места хранения со счётчиками позиций — для ряда кнопок.
-  const places = useMemo<PlaceTab[]>(() => {
+  // Места хранения со счётчиками позиций — для списка.
+  const places = useMemo<(Place & { count: number })[]>(() => {
     if (!report?.isStock) return [];
     return placesOf(report).map((p) => ({
       ...p,
@@ -212,7 +201,6 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
 
   const { roles } = report;
   const total = scope.length;
-  const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0);
   const narrowing = filter !== "all" || query.trim() !== "";
   const visible = shown.slice(0, LIMIT);
   const rest = shown.length - visible.length;
@@ -302,164 +290,75 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
   /** Общий остаток: число или прочерк, если 1С его не посчитала. */
   const restText = (i: number) => {
     const v = report.rows[i][roles.rest];
-    return typeof v === "string" ? "—" : show(v ?? 0, report.dec[i][roles.rest] ?? 0);
+    return typeof v === "string" ? "—" : short(v ?? 0);
   };
 
   return (
     <Page>
       <Header
         title={t("hisobot.title")}
-        subtitle={[t("hisobot.kicker"), ...report.title].join(" · ")}
-        fresh={isToday}
-        freshText={
-          isToday ? t("hisobot.freshToday", { time: timeFmt.format(asOf) }) : t("hisobot.staleTitle")
+        subtitle={
+          isToday
+            ? t("hisobot.freshToday", { time: timeFmt.format(asOf) })
+            : `${t("hisobot.staleTitle")}. ${t("hisobot.lastAt", { date: dateTimeFmt.format(asOf) })}`
         }
-        freshSub={isToday ? undefined : t("hisobot.lastAt", { date: dateTimeFmt.format(asOf) })}
+        dot={isToday ? C.ok : C.high}
+        action={
+          <>
+            {report.isStock && telegram && <TelegramLink linked={telegram.linked} />}
+            {report.isStock && telegram && telegram.sendTo !== null && <TelegramSend recipients={telegram.sendTo} />}
+            {/* Полного отчёта ещё нет — вкладок тоже, а загрузить его откуда-то надо */}
+            {!all && upload}
+          </>
+        }
       />
-
       {sections}
-      {/* Полного отчёта ещё нет — вкладок тоже, а загрузить его откуда-то надо */}
-      {!all && upload && <Box mb="md">{upload}</Box>}
 
-      {report.isStock && places.length > 0 && (
-        <PlaceTabs
-          places={places}
-          value={placeKey}
-          total={report.rows.length}
-          onChange={pickPlace}
-          t={t}
+      <section className="stk-panel">
+        {report.isStock && (
+          <Stats
+            items={[
+              { key: "all", value: total, label: place ? t("hisobot.kpi.inPlace") : t("hisobot.kpi.total") },
+              ...STATUSES.map((s) => ({
+                key: s, value: counts[s], label: t(`hisobot.kpi.${s}`), color: STATUS_COLOR[s],
+              })),
+              // 1С не смогла сложить разные единицы — показываем, только если такие есть
+              ...(counts.unknown > 0 || filter === "unknown"
+                ? [{
+                    key: "unknown", value: counts.unknown, label: t("hisobot.kpi.unknown"),
+                    color: C.unknown, hint: t("hisobot.unknownHint"),
+                  }]
+                : []),
+            ]}
+            value={filter}
+            onChange={(k) => pickFilter(k as Filter)}
+          />
+        )}
+        <Toolbar
+          query={query}
+          onQuery={setQuery}
+          places={places.map((p) => ({
+            key: p.key, kind: p.kind, count: p.count,
+            name: p.kind === "workshops" ? t("hisobot.col.workshops") : p.name,
+          }))}
+          place={placeKey}
+          onPlace={pickPlace}
+          view={report.isStock ? view : undefined}
+          onView={setView}
+          found={query.trim() ? shown.length : null}
         />
-      )}
-
-      {report.isStock && (
-        <Card p={{ base: "sm", sm: "md" }} mb="md">
-          {/* компьютер — строка с разделителями, телефон — плитки 2×2
-              (.stat-strip в globals.css) */}
-          <div className="stat-strip">
-            <Counter
-              value={total}
-              label={place ? t("hisobot.kpi.inPlace") : t("hisobot.kpi.total")}
-              color={C.text}
-              active={filter === "all"}
-              onClick={() => pickFilter("all")}
-            />
-            {STATUSES.map((s) => (
-              <Counter
-                key={s}
-                value={counts[s]}
-                label={t(`hisobot.kpi.${s}`)}
-                color={STATUS_COLOR[s]}
-                active={filter === s}
-                onClick={() => pickFilter(s)}
-              />
-            ))}
-
-            {/* Полоса распределения — занимает остаток строки */}
-            {total > 0 && (
-              <Box
-                className="stat-strip__bar"
-                style={{
-                  display: "flex",
-                  height: 7,
-                  borderRadius: 999,
-                  overflow: "hidden",
-                  gap: 2,
-                  background: C.lineSoft,
-                }}
-              >
-                {BAR.map((s) =>
-                  counts[s] ? (
-                    <Tooltip
-                      key={s}
-                      withArrow
-                      label={`${t(`hisobot.kpi.${s}`)}: ${counts[s]} · ${t("hisobot.share", { p: pct(counts[s]) })}`}
-                    >
-                      <div
-                        className="grow-x"
-                        style={{ background: STATUS_COLOR[s], height: "100%", width: `${(counts[s] / total) * 100}%` }}
-                      />
-                    </Tooltip>
-                  ) : null
-                )}
-              </Box>
-            )}
-          </div>
-          {/* Мин. и макс. в 1С — на всё предприятие, а не на склад: статус
-              позиции на складе — по её общему остатку. Говорим это прямо,
-              чтобы «мало» на 40/1 не читали как «мало на 40/1». */}
-          {place && (
-            <Text size="xs" c="dimmed" mt="sm" px={{ base: 2, sm: "md" }}>
-              {place.kind === "workshops" ? t("hisobot.col.workshops") : place.name} · {t("hisobot.place.note")}
-            </Text>
-          )}
-        </Card>
-      )}
-
-      {report.isStock && (counts.unknown > 0 || filter === "unknown") && (
-        <Group
-          gap="sm"
-          wrap="nowrap"
-          mb="md"
-          px="md"
-          py={8}
-          style={{ border: `1px solid ${C.warnLine}`, background: C.warnBg, borderRadius: 8 }}
-        >
-          <IconAlertTriangle size={17} color={C.stale} style={{ flex: "none" }} />
-          <Text size="sm" c={C.warnText} style={{ flex: 1, minWidth: 0 }}>
-            {t("hisobot.unknownBanner", { n: counts.unknown })}
-          </Text>
-          <Button
-            variant="subtle"
-            color="orange"
-            c={C.warnText}
-            fw={600}
-            size="compact-sm"
-            style={{ flex: "none" }}
-            onClick={() => pickFilter("unknown")}
-          >
-            {filter === "unknown" ? t("hisobot.unknownHide") : t("hisobot.unknownShow")}
-          </Button>
-        </Group>
-      )}
-
-      <Group justify="space-between" mb="sm" gap="sm" wrap="wrap">
-        <TextInput
-          placeholder={t("hisobot.search")}
-          leftSection={<IconSearch size={16} />}
-          value={query}
-          onChange={(e) => setQuery(e.currentTarget.value)}
-          style={{ flex: "1 1 280px", maxWidth: 460 }}
-        />
-        <Group gap="md" wrap="wrap">
-          <Text size="sm" c="dimmed" style={NUM}>
-            {narrowing
-              ? t("hisobot.rowsFiltered", { shown: shown.length, n: total })
-              : t("hisobot.rows", { n: total })}
-          </Text>
-          {report.isStock && (
-            <SegmentedControl
-              value={view}
-              onChange={(v) => setView(v as View)}
-              data={[
-                { value: "compact", label: t("hisobot.view.compact") },
-                { value: "full", label: t("hisobot.view.full") },
-              ]}
-            />
-          )}
-          {report.isStock && telegram && telegram.sendTo !== null && (
-            <TelegramSend recipients={telegram.sendTo} />
-          )}
-          {report.isStock && telegram && <TelegramLink linked={telegram.linked} />}
-        </Group>
-      </Group>
+        {/* Мин. и макс. в 1С — на всё предприятие, а не на склад: статус
+            позиции на складе — по её общему остатку. Говорим это прямо,
+            чтобы «мало» на 40/1 не читали как «мало на 40/1». */}
+        {place && <p className="stk-note stk-note--top">{t("hisobot.place.note")}</p>}
 
       {report.isStock && view === "compact" ? (
         <>
           {/* Компьютер: таблица с раскрытием по складам */}
           <Box visibleFrom="sm">
-            <Frame>
               <Table
                 stickyHeader
+                stickyHeaderOffset="var(--app-shell-header-offset, 64px)"
                 highlightOnHover
                 verticalSpacing={10}
                 horizontalSpacing="md"
@@ -493,14 +392,13 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
                 <Table.Tbody>
                   {visible.map((i) => {
                     const row = report.rows[i];
-                    const dec = report.dec[i];
                     const s = statuses[i];
                     const isOpen = open.has(i);
                     const minCell = (
-                      <Table.Td ta="right" c={C.body} style={NUM}>{show(row[roles.min], dec[roles.min])}</Table.Td>
+                      <Table.Td ta="right" c={C.body} style={NUM}>{short(row[roles.min])}</Table.Td>
                     );
                     const maxCell = (
-                      <Table.Td ta="right" c={C.body} style={NUM}>{show(row[roles.max], dec[roles.max])}</Table.Td>
+                      <Table.Td ta="right" c={C.body} style={NUM}>{short(row[roles.max])}</Table.Td>
                     );
                     const restCell = (
                       <Table.Td ta="right">
@@ -532,7 +430,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
                           {place ? (
                             <>
                               <Table.Td ta="right">
-                                <Text size="sm" fw={700} style={NUM}>{show(row[place.col], dec[place.col])}</Text>
+                                <Text size="sm" fw={700} style={NUM}>{short(row[place.col])}</Text>
                               </Table.Td>
                               {restCell}
                               {minCell}
@@ -544,10 +442,10 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
                               {maxCell}
                               {restCell}
                               <Table.Td ta="right" c={C.body} style={NUM}>
-                                {roles.workshops >= 0 ? showNum(row[roles.workshops], dec[roles.workshops]) : ""}
+                                {roles.workshops >= 0 ? short(row[roles.workshops]) : ""}
                               </Table.Td>
                               <Table.Td ta="right" c={C.body} style={NUM}>
-                                {roles.whTotal >= 0 ? showNum(row[roles.whTotal], dec[roles.whTotal]) : ""}
+                                {roles.whTotal >= 0 ? short(row[roles.whTotal]) : ""}
                               </Table.Td>
                             </>
                           )}
@@ -587,14 +485,12 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
                   </Table.Tfoot>
                 )}
               </Table>
-            </Frame>
           </Box>
 
           {/* Телефон: карточки вместо таблицы */}
-          <Stack hiddenFrom="sm" gap="xs">
+          <Stack hiddenFrom="sm" gap={0}>
             {visible.map((i) => {
               const row = report.rows[i];
-              const dec = report.dec[i];
               const s = statuses[i];
               const isOpen = open.has(i);
               return (
@@ -602,6 +498,8 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
                   key={i}
                   p="sm"
                   shadow="none"
+                  radius={0}
+                  withBorder={false}
                   role="button"
                   tabIndex={0}
                   aria-expanded={isOpen}
@@ -612,7 +510,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
                       toggle(i);
                     }
                   }}
-                  style={{ cursor: "pointer" }}
+                  style={{ cursor: "pointer", borderTop: `1px solid ${C.lineSoft}` }}
                 >
                   <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
                     <Box style={{ minWidth: 0 }}>
@@ -627,7 +525,7 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
                     <Box style={{ minWidth: 0 }}>
                       <Text size="xs" c="dimmed" truncate>{place ? placeLabel : t("hisobot.col.rest")}</Text>
                       <Text fw={700} style={{ ...NUM, fontSize: 18 }}>
-                        {place ? show(row[place.col], dec[place.col]) : restText(i)}{" "}
+                        {place ? short(row[place.col]) : restText(i)}{" "}
                         <Text component="span" size="sm" fw={500} c="dimmed">{unitOf(i)}</Text>
                       </Text>
                     </Box>
@@ -638,10 +536,10 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
                         </Text>
                       )}
                       <Text size="xs" c={C.body} style={NUM}>
-                        {t("hisobot.col.min")}: <b>{show(row[roles.min], dec[roles.min])}</b>
+                        {t("hisobot.col.min")}: <b>{short(row[roles.min])}</b>
                       </Text>
                       <Text size="xs" c={C.body} style={NUM}>
-                        {t("hisobot.col.max")}: <b>{show(row[roles.max], dec[roles.max])}</b>
+                        {t("hisobot.col.max")}: <b>{short(row[roles.max])}</b>
                       </Text>
                     </Box>
                   </Group>
@@ -691,10 +589,12 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
       )}
 
       {rest > 0 && (
-        <Text size="sm" c="dimmed" mt="sm" ta="center">
+        <Text size="sm" c="dimmed" py="sm" ta="center">
           {t("hisobot.more", { shown: visible.length, rest })}
         </Text>
       )}
+
+      </section>
 
       <Text size="xs" c="dimmed" mt="md" ta="right">
         {t("hisobot.source", { file: report.fileName, date: dateTimeFmt.format(new Date(report.uploadedAt)) })}
@@ -705,64 +605,21 @@ export function HisobotClient({ report, isToday, telegram, initialPlace, idle, a
 
 // ─── Детали ───
 
-/** Шапка как у остальных страниц; справа — свежесть данных. */
-function Header({ title, subtitle, fresh, freshText, freshSub, action }: {
-  title: string; subtitle: string; fresh?: boolean; freshText?: string; freshSub?: string;
-  action?: React.ReactNode;
+/** Шапка страницы: слева — раздел и дата данных, справа — действия. */
+function Header({ title, subtitle, dot, action }: {
+  title: string; subtitle: string; dot?: string; action?: React.ReactNode;
 }) {
   return (
-    <Group justify="space-between" align="flex-end" mb="lg" gap="sm">
+    <Group justify="space-between" align="center" mb="sm" gap="sm">
       <Stack gap={2} style={{ flex: "1 1 260px", minWidth: 0 }}>
         <Title order={2}>{title}</Title>
-        <Text c="dimmed" size="sm">{subtitle}</Text>
-      </Stack>
-      {freshText && (
-        <Group gap={8} wrap="nowrap" align="flex-start">
-          <Box
-            mt={6}
-            style={{ width: 8, height: 8, borderRadius: 4, flex: "none", background: fresh ? C.ok : C.high }}
-          />
-          <Box>
-            <Text size="sm" fw={600} c={fresh ? C.text : C.stale}>{freshText}</Text>
-            {freshSub && <Text size="xs" c="dimmed">{freshSub}</Text>}
-          </Box>
+        <Group gap={7} wrap="nowrap">
+          {dot && <Box style={{ width: 8, height: 8, borderRadius: 4, flex: "none", background: dot }} />}
+          <Text c="gray.7" size="sm">{subtitle}</Text>
         </Group>
-      )}
-      {action}
+      </Stack>
+      <Group gap="sm">{action}</Group>
     </Group>
-  );
-}
-
-/** Счётчик в полосе сводки: число и подпись; нажатие — фильтр таблицы. */
-function Counter({ value, label, color, active, onClick }: {
-  value: number; label: string; color: string; active: boolean; onClick: () => void;
-}) {
-  // Разделители между счётчиками и плитки на телефоне — в .stat-strip
-  // (globals.css): там же кнопка растягивается на всю плитку.
-  return (
-    <Box
-      className="stat-strip__item stat-strip__item--button"
-      style={{ padding: "2px 0" }}
-    >
-      <UnstyledButton
-        onClick={onClick}
-        aria-pressed={active}
-        px="md"
-        py={6}
-        mx={6}
-        style={{
-          display: "flex",
-          alignItems: "baseline",
-          gap: 8,
-          borderRadius: 6,
-          background: active ? "var(--mantine-color-gray-1)" : undefined,
-          transition: "background .15s ease",
-        }}
-      >
-        <Text fw={800} size="26px" c={color} lh={1} style={NUM}>{value}</Text>
-        <Text size="sm" c="dimmed">{label}</Text>
-      </UnstyledButton>
-    </Box>
   );
 }
 
@@ -812,9 +669,9 @@ function Gauge({ rest, min, max, status }: {
 /** Рамка таблицы с собственной прокруткой — внутри неё шапка остаётся на месте. */
 function Frame({ children }: { children: React.ReactNode }) {
   return (
-    <Card p={0} style={{ overflow: "auto", maxHeight: "calc(100vh - 220px)" }}>
+    <Box style={{ overflow: "auto", maxHeight: "calc(100dvh - 140px)", borderTop: `1px solid ${C.lineSoft}` }}>
       {children}
-    </Card>
+    </Box>
   );
 }
 
