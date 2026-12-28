@@ -17,7 +17,8 @@ function split(name: string, kind: PlaceKind, shop: (n: string) => string): { bi
   const m = /^(?:ц\s?)?(\d+(?:\/\d+)?)(?![\d.])\s*(.*)$/i.exec(name);
   if (!m || kind === "other") return { big: name, small: "" };
   const small = m[2]
-    .replace(/склад|цех/gi, " ")
+    // только слово сразу после номера: в «Межцеховые» «цех» — часть имени
+    .replace(/^(?:склад|цех)(?=[\s(]|$)/i, " ")
     .replace(/[()]/g, " ")
     .replace(/^[\s-]+/, "")
     .replace(/\s+/g, " ")
