@@ -1528,6 +1528,11 @@ details[open] > .stk-row .stk-row__arrow {
 .stk-grid th.name {
   z-index: 2;
 }
+.stk-grid tfoot td {
+  background: var(--mantine-color-gray-0);
+  font-weight: 700;
+  color: var(--mantine-color-text);
+}
 
 @media (max-width: 48em) {
   .stk-stats {
@@ -1926,5 +1931,109 @@ details[open] > .stk-row .stk-row__arrow {
   }
   .stk-title span {
     margin-left: auto;
+  }
+}
+
+/* Телефон: строка таблицы 1С — карточка «колонка — значение». Листается вся
+   страница, а не окошко внутри неё. */
+@media (max-width: 47.99em) {
+  .stk-grid.stk-cards {
+    overflow: visible;
+    max-height: none;
+  }
+  .stk-grid.stk-cards table {
+    display: block;
+    min-width: 0;
+  }
+  .stk-grid.stk-cards thead {
+    display: none;
+  }
+  .stk-grid.stk-cards tbody,
+  .stk-grid.stk-cards tfoot {
+    display: block;
+  }
+  .stk-grid.stk-cards tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    padding: 12px 14px;
+    border-bottom: 6px solid var(--mantine-color-gray-1);
+  }
+  .stk-grid.stk-cards td {
+    order: 2;
+    display: flex;
+    flex: 0 0 100%;
+    justify-content: space-between;
+    gap: 16px;
+    min-width: 0;
+    padding: 6px 0;
+    border: 0;
+    border-top: 1px solid var(--mantine-color-gray-2);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--mantine-color-text);
+    text-align: right;
+    white-space: normal;
+  }
+  .stk-grid.stk-cards td::before {
+    content: attr(data-label);
+    font-size: 13.5px;
+    font-weight: 400;
+    color: var(--mantine-color-gray-7);
+    text-align: left;
+  }
+  .stk-grid.stk-cards td:empty:not(.keep) {
+    display: none;
+  }
+  /* пустой общий остаток в 1С — это ноль */
+  .stk-grid.stk-cards td.keep:empty::after {
+    content: "0";
+  }
+  .stk-grid.stk-cards td.name {
+    position: static;
+    order: 0;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.35;
+    text-align: left;
+  }
+  .stk-grid.stk-cards td.meta {
+    order: 1;
+    flex: 0 0 auto;
+    padding: 2px 0 8px;
+    border: 0;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--mantine-color-gray-7);
+  }
+  .stk-grid.stk-cards td.name::before,
+  .stk-grid.stk-cards td.meta::before {
+    content: none;
+  }
+  .stk-grid.stk-cards td.mark {
+    flex-basis: calc(100% + 16px);
+    margin-inline: -8px;
+    padding-inline: 8px;
+    border-radius: 6px;
+  }
+  .stk-grid.stk-cards td.strong {
+    font-size: 17px;
+    font-weight: 800;
+  }
+  /* Поиск и переключатель вида под рукой, пока листаешь длинный список */
+  .stk-bar {
+    position: sticky;
+    top: var(--app-shell-header-offset, 64px);
+    z-index: 3;
+    background: var(--mantine-color-body);
+    border-bottom: 1px solid var(--mantine-color-gray-2);
+  }
+  /* мельче 16px — iPhone приближает страницу при касании поля */
+  .stk-bar input,
+  .pc-bar input {
+    font-size: 16px;
   }
 }

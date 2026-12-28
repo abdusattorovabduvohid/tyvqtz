@@ -138,26 +138,41 @@ export interface GridColumn {
   mark?: boolean;
   /** Название товара: не уезжает при прокрутке вбок. */
   name?: boolean;
+  /** Код и единица: на телефоне — мелко под названием, без подписи. */
+  meta?: boolean;
+  /** Пустая ячейка значит ноль — на телефоне так и пишем. */
+  zero?: boolean;
 }
 
-/** Таблица в духе 1С: шапка и название товара остаются на месте. */
-export function GridTable({ columns, rows }: {
+/**
+ * Таблица в духе 1С: шапка и название товара остаются на месте. На телефоне
+ * строка складывается в карточку «колонка — значение» (.stk-cards), пустые
+ * ячейки скрыты: вбок листать не нужно.
+ */
+export function GridTable({ columns, rows, foot }: {
   columns: GridColumn[];
   rows: { key: string; cells: string[] }[];
+  /** Итог 1С последней строкой. */
+  foot?: string[];
 }) {
   const cls = (c: GridColumn) =>
-    [c.numeric && "num", c.strong && "strong", c.mark && "mark", c.name && "name"].filter(Boolean).join(" ") || undefined;
+    [c.numeric && "num", c.strong && "strong", c.mark && "mark", c.name && "name", c.meta && "meta", c.zero && "keep"].filter(Boolean).join(" ") || undefined;
   return (
-    <div className="stk-grid" tabIndex={0}>
+    <div className="stk-grid stk-cards" tabIndex={0}>
       <table>
         <thead>
           <tr>{columns.map((c, i) => <th key={i} scope="col" className={cls(c)}>{c.label}</th>)}</tr>
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.key}>{r.cells.map((v, i) => <td key={i} className={cls(columns[i])}>{v}</td>)}</tr>
+            <tr key={r.key}>{r.cells.map((v, i) => <td key={i} data-label={columns[i].label} className={cls(columns[i])}>{v}</td>)}</tr>
           ))}
         </tbody>
+        {foot && (
+          <tfoot>
+            <tr>{foot.map((v, i) => <td key={i} data-label={columns[i].label} className={cls(columns[i])}>{v}</td>)}</tr>
+          </tfoot>
+        )}
       </table>
     </div>
   );

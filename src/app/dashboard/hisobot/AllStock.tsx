@@ -217,9 +217,9 @@ function Grid({ items, data, places, place }: {
   const picked = places.find((p) => p.key === place);
   const stores = places.filter((p) => p.kind === "warehouse" && p !== picked);
   const columns: GridColumn[] = [
-    { label: t("grid.code") },
+    { label: t("grid.code"), meta: true },
     { label: t("hisobot.col.item"), name: true },
-    { label: t("grid.unit") },
+    { label: t("grid.unit"), meta: true },
     ...(picked ? [{ label: picked.name, numeric: true, strong: true, mark: true }] : []),
     { label: t("hisobot.col.restAll"), numeric: true, strong: true },
     { label: t("hisobot.col.workshops"), numeric: true },

@@ -23,7 +23,7 @@ import { useI18n } from "@/components/I18nProvider";
 import type { Cell, Dec, Report } from "@/lib/hisobot";
 import { holds, isErr, placesOf, stockState, type Place } from "@/lib/stock";
 import { TelegramLink, TelegramSend } from "./TelegramLink";
-import { Stats, Toolbar, type StockView } from "./StockKit";
+import { GridTable, Stats, Toolbar, type StockView } from "./StockKit";
 import { IdleStock } from "./IdleStock";
 import { AllStock } from "./AllStock";
 import { MaterialUpload } from "./MaterialUpload";
@@ -661,15 +661,6 @@ function Gauge({ rest, min, max, status }: {
   );
 }
 
-/** Рамка таблицы с собственной прокруткой — внутри неё шапка остаётся на месте. */
-function Frame({ children }: { children: React.ReactNode }) {
-  return (
-    <Box style={{ overflow: "auto", maxHeight: "calc(100dvh - 140px)", borderTop: `1px solid ${C.lineSoft}` }}>
-      {children}
-    </Box>
-  );
-}
-
 function Th({ children, right, w }: { children?: React.ReactNode; right?: boolean; w?: number }) {
   return (
     <Table.Th
@@ -775,82 +766,22 @@ function Breakdown({ report, i, status, places, place, t }: {
 function FullTable({ report, rows, narrowing, mark, emptyText }: {
   report: Report; rows: number[]; narrowing: boolean; mark: number; emptyText: string;
 }) {
-  const colCount = report.columns.length;
-  const tint = (c: number) => (c === mark ? "var(--mantine-color-gray-1)" : undefined);
+  const { roles } = report;
+  if (rows.length === 0) return <Text c="dimmed" ta="center" py="xl">{emptyText}</Text>;
+  const line = (row: Cell[], dec: Dec[] | null) => row.map((v, c) => show(v, dec?.[c] ?? null));
   return (
-    <Frame>
-      <Table
-        stickyHeader
-        highlightOnHover
-        withColumnBorders
-        verticalSpacing={8}
-        horizontalSpacing="sm"
-        borderColor={C.lineSoft}
-        fz="sm"
-        style={{ minWidth: Math.max(720, colCount * 120) }}
-      >
-        <Table.Thead>
-          <Table.Tr>
-            {report.columns.map((col, c) => (
-              <Table.Th
-                key={c}
-                ta={report.numeric[c] ? "right" : "left"}
-                style={{
-                  background: c === mark ? "var(--mantine-color-gray-2)" : C.soft,
-                  color: c === mark ? C.text : C.body,
-                  fontSize: 12,
-                  fontWeight: 600,
-                  lineHeight: 1.3,
-                  verticalAlign: "bottom",
-                  borderBottom: `1px solid ${c === mark ? C.text : C.line}`,
-                  minWidth: c === report.roles.name ? 280 : undefined,
-                }}
-              >
-                {col}
-              </Table.Th>
-            ))}
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {rows.map((i) => {
-            const row = report.rows[i];
-            return (
-              <Table.Tr key={i}>
-                {row.map((v, c) => (
-                  <Table.Td
-                    key={c}
-                    ta={report.numeric[c] ? "right" : "left"}
-                    c={isErr(v) ? C.dim : c === report.roles.name || c === report.roles.rest || c === mark ? C.text : C.body}
-                    fw={c === report.roles.name || c === report.roles.rest || c === mark ? 500 : undefined}
-                    bg={tint(c)}
-                    style={report.numeric[c] ? NUM : undefined}
-                  >
-                    {show(v, report.dec[i][c])}
-                  </Table.Td>
-                ))}
-              </Table.Tr>
-            );
-          })}
-          {rows.length === 0 && <Empty colSpan={colCount} text={emptyText} />}
-        </Table.Tbody>
-        {report.total && !narrowing && (
-          <Table.Tfoot>
-            <Table.Tr style={{ background: C.soft }}>
-              {report.total.map((v, c) => (
-                <Table.Td
-                  key={c}
-                  ta={report.numeric[c] ? "right" : "left"}
-                  fw={700}
-                  c={isErr(v) ? C.dim : undefined}
-                  style={report.numeric[c] ? NUM : undefined}
-                >
-                  {show(v, report.totalDec?.[c] ?? null)}
-                </Table.Td>
-              ))}
-            </Table.Tr>
-          </Table.Tfoot>
-        )}
-      </Table>
-    </Frame>
+    <GridTable
+      columns={report.columns.map((label, c) => ({
+        label,
+        numeric: report.numeric[c],
+        name: c === roles.name,
+        meta: c === roles.num || c === roles.code || c === roles.unit,
+        strong: c === roles.rest,
+        zero: c === roles.rest,
+        mark: c === mark,
+      }))}
+      rows={rows.map((i) => ({ key: String(i), cells: line(report.rows[i], report.dec[i]) }))}
+      foot={report.total && !narrowing ? line(report.total, report.totalDec) : undefined}
+    />
   );
 }

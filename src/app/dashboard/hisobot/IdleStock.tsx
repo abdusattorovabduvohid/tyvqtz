@@ -69,9 +69,9 @@ export function IdleStock({ stores }: { stores: Data[] }) {
       ) : view === "full" ? (
         <GridTable
           columns={[
-            { label: t("grid.code") },
+            { label: t("grid.code"), meta: true },
             { label: t("hisobot.col.item"), name: true },
-            { label: t("grid.unit") },
+            { label: t("grid.unit"), meta: true },
             // по колонке на срок: сколько не двигается с июля, сколько — с октября
             ...dates.map((d) => ({ label: since(d), numeric: true, strong: true })),
             { label: t("grid.store"), numeric: true },
