@@ -247,9 +247,8 @@
   aspect-ratio: 280 / 150;
   background: url(/ny/side.webp) 0 0 / 100% 100%;
 }
-/* на телефоне меню шире картинки: правый край растворяем */
 .m-menu .ny-side__land {
-  mask-image: linear-gradient(90deg, #000 72%, transparent);
+  width: 100%;
 }
 /* под подписью снег темнее, чтобы её было видно */
 .ny-side__land::after {

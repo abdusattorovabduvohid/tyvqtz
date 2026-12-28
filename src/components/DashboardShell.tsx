@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   AppShell,
   Burger,
+  Drawer,
   Group,
   Text,
   UnstyledButton,
@@ -99,16 +100,17 @@ export interface NavItem {
 }
 
 // ── Меню на телефоне ────────────────────────────────────────────────────
-// Страница поворачивается вправо и уходит вглубь, под ней — тёмное меню
-// (globals.css, .m-page / .m-menu). Пока меню открыто, страница стоит
-// position: fixed: иначе поворот считался бы от середины всей длинной
-// страницы, а не от экрана. Прокрутку запоминаем и после закрытия
-// возвращаем на место.
-const MENU_MS = 650;
-type MenuPhase = "closed" | "open" | "closing";
+// Обычная выезжающая панель: слева поверх страницы, страница под ней
+// темнеет и стоит на месте. Закрывают ✕, тап по тёмному месту, Esc и
+// выбор раздела. Вид пунктов — globals.css, .m-menu.
+const SLIDE = {
+  in: { transform: "translateX(0)" },
+  out: { transform: "translateX(-100%)" },
+  transitionProperty: "transform",
+};
 
 function MobileMenu({
-  phase,
+  opened,
   items,
   pathname,
   label,
@@ -116,11 +118,12 @@ function MobileMenu({
   userName,
   userRole,
   onClose,
+  menuLabel,
   closeLabel,
   copyright,
   pendingLabel,
 }: {
-  phase: MenuPhase;
+  opened: boolean;
   items: NavItem[];
   pathname: string;
   label: (key: string) => string;
@@ -128,96 +131,59 @@ function MobileMenu({
   userName: string;
   userRole: string;
   onClose: () => void;
+  menuLabel: string;
   closeLabel: string;
   copyright: string;
   pendingLabel: (n: number) => string;
 }) {
-  const open = phase === "open";
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const itemRefs = useRef<(HTMLAnchorElement | null)[]>([]);
-  const [pick, setPick] = useState<number | null>(null);
-  const [hl, setHl] = useState<{ top: number; height: number } | null>(null);
-
   const isActive = (href: string) =>
     href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(href);
-  const activeIndex = items.findIndex((it) => isActive(it.href));
-  const target = pick ?? (activeIndex >= 0 ? activeIndex : null);
-
-  // подсветка выбранного пункта переезжает к нажатому — до того, как
-  // меню закроется, человек видит, куда он идёт
-  useLayoutEffect(() => {
-    if (phase === "closed") {
-      setPick(null);
-      setHl(null);
-      return;
-    }
-    const el = target === null ? null : itemRefs.current[target];
-    setHl(el ? { top: el.offsetTop, height: el.offsetHeight } : null);
-  }, [phase, target]);
-
-  useEffect(() => {
-    if (!open) return;
-    closeRef.current?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
 
   return (
-    <div
-      className="m-menu"
-      data-open={open || undefined}
-      data-shown={phase !== "closed" || undefined}
-      inert={!open}
+    <Drawer.Root
+      opened={opened}
+      onClose={onClose}
+      position="left"
+      size={300}
+      transitionProps={{ transition: SLIDE, duration: 250, exitDuration: 200, timingFunction: "ease-out" }}
     >
-      <MenuSnow />
-      <div className="m-menu__top">
-        <div style={{ minWidth: 0 }}>
-          <div className="m-menu__name">{userName}</div>
-          <div className="m-menu__role">{userRole}</div>
+      <Drawer.Overlay backgroundOpacity={0.5} />
+      <Drawer.Content className="m-menu" radius={0} aria-label={menuLabel}>
+        <MenuSnow />
+        <div className="m-menu__top">
+          <div style={{ minWidth: 0 }}>
+            <div className="m-menu__name">{userName}</div>
+            <div className="m-menu__role">{userRole}</div>
+          </div>
+          <button type="button" className="m-menu__close" onClick={onClose} aria-label={closeLabel}>
+            <IconX size={22} />
+          </button>
         </div>
-        <button ref={closeRef} type="button" className="m-menu__close" onClick={onClose} aria-label={closeLabel}>
-          <IconX size={22} />
-        </button>
-      </div>
 
-      <nav className="m-menu__list">
-        {hl && (
-          <span
-            aria-hidden
-            className="m-menu__hl"
-            style={{ transform: `translateY(${hl.top}px)`, height: hl.height }}
-          />
-        )}
-        {items.map((item, i) => {
-          const active = isActive(item.href);
-          const n = countOf(item.key);
-          return (
-            <Link
-              key={item.key}
-              ref={(el) => {
-                itemRefs.current[i] = el;
-              }}
-              href={item.href}
-              className="m-menu__item"
-              data-active={(pick === null ? active : pick === i) || undefined}
-              aria-current={active ? "page" : undefined}
-              style={{ "--i": i } as React.CSSProperties}
-              onClick={() => {
-                setPick(i);
-                window.setTimeout(onClose, 170);
-              }}
-            >
-              <span className="m-menu__icon">{ICONS[item.key] ?? <IconBox size={20} />}</span>
-              <span className="m-menu__label">{label(item.key)}</span>
-              {n > 0 && <CountDot n={n} label={pendingLabel(n)} />}
-            </Link>
-          );
-        })}
-      </nav>
+        <nav className="m-menu__list">
+          {items.map((item) => {
+            const active = isActive(item.href);
+            const n = countOf(item.key);
+            return (
+              <Link
+                key={item.key}
+                href={item.href}
+                className="m-menu__item"
+                data-active={active || undefined}
+                aria-current={active ? "page" : undefined}
+                onClick={onClose}
+              >
+                <span className="m-menu__icon">{ICONS[item.key] ?? <IconBox size={20} />}</span>
+                <span className="m-menu__label">{label(item.key)}</span>
+                {n > 0 && <CountDot n={n} label={pendingLabel(n)} />}
+              </Link>
+            );
+          })}
+        </nav>
 
-      <div className="m-menu__foot">{copyright}</div>
-    </div>
+        <div className="m-menu__foot">{copyright}</div>
+      </Drawer.Content>
+    </Drawer.Root>
   );
 }
 
@@ -287,71 +253,29 @@ export function DashboardShell({
     .join(" ");
 
   // ── состояние телефонного меню ──
-  const [phase, setPhase] = useState<MenuPhase>("closed");
-  const [scrollY, setScrollY] = useState(0);
-  const openedOn = useRef(pathname);
-  const wasOpen = useRef(false);
-  const burgerRef = useRef<HTMLButtonElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const isDesktop = useMediaQuery("(min-width: 48em)");
-
-  const openMenu = () => {
-    setScrollY(window.scrollY);
-    openedOn.current = pathname;
-    setPhase("open");
-  };
-  const closeMenu = useCallback(() => setPhase((p) => (p === "open" ? "closing" : p)), []);
-
-  useEffect(() => {
-    if (phase !== "closing") return;
-    const id = window.setTimeout(() => setPhase("closed"), prefersReducedMotion() ? 0 : MENU_MS);
-    return () => window.clearTimeout(id);
-  }, [phase]);
-
-  // страница снова в потоке — возвращаем прокрутку (на новой странице — наверх)
-  useLayoutEffect(() => {
-    if (phase !== "closed") {
-      wasOpen.current = true;
-      return;
-    }
-    if (!wasOpen.current) return;
-    wasOpen.current = false;
-    window.scrollTo({ top: openedOn.current === pathname ? scrollY : 0, behavior: "instant" });
-    burgerRef.current?.focus({ preventScroll: true });
-  }, [phase, pathname, scrollY]);
-
   // ушли на другую страницу или экран стал широким — меню закрываем
-  useEffect(() => {
-    closeMenu();
-  }, [pathname, closeMenu]);
-  useEffect(() => {
-    if (isDesktop) setPhase("closed");
-  }, [isDesktop]);
+  useEffect(() => setMenuOpen(false), [pathname, isDesktop]);
 
   return (
     <UserProvider user={user}>
       {/* чинит подписку на уведомления, если на сервере сменился VAPID-ключ */}
       <PushAutoHeal />
-      {/* на телефоне вместо выезжающей панели Mantine — своё меню под страницей */}
       <MobileMenu
-        phase={phase}
+        opened={menuOpen}
         items={items}
         pathname={pathname}
         label={navLabel}
         countOf={countOf}
         userName={fullName}
         userRole={pickName(user.role, lang)}
-        onClose={closeMenu}
+        onClose={() => setMenuOpen(false)}
+        menuLabel={t("shell.menu")}
         closeLabel={t("shell.closeMenu")}
         copyright={t("shell.copyright")}
         pendingLabel={(n) => t("pending.badge", { n })}
       />
-      <div
-        className="m-page"
-        data-fixed={phase !== "closed" || undefined}
-        data-turned={phase === "open" || undefined}
-        style={{ "--menu-scroll": `${-scrollY}px` } as React.CSSProperties}
-      >
-      <div inert={phase !== "closed"}>
       <AppShell
         header={{ height: 64 }}
         navbar={{
@@ -378,10 +302,9 @@ export function DashboardShell({
                   система, и меню не открывалось именно в «приложении». */}
               <Box hiddenFrom="sm" style={{ position: "relative", flex: "none" }}>
                 <Burger
-                  ref={burgerRef}
-                  opened={phase === "open"}
-                  onClick={openMenu}
-                  aria-expanded={phase === "open"}
+                  opened={false}
+                  onClick={() => setMenuOpen(true)}
+                  aria-expanded={menuOpen}
                   size="md"
                   aria-label={
                     pendingTotal > 0
@@ -397,7 +320,7 @@ export function DashboardShell({
                   }}
                 />
                 {/* на телефоне меню спрятано — точка на бургере говорит, что внутри ждут */}
-                {pendingTotal > 0 && phase === "closed" && (
+                {pendingTotal > 0 && (
                   <Box
                     aria-hidden
                     style={{
@@ -578,18 +501,6 @@ export function DashboardShell({
           {children}
         </AppShell.Main>
       </AppShell>
-      </div>
-      {/* открытое меню: тап по отодвинутой странице закрывает его */}
-      {phase === "open" && (
-        <button
-          type="button"
-          className="m-page__shield"
-          aria-label={t("shell.closeMenu")}
-          tabIndex={-1}
-          onClick={closeMenu}
-        />
-      )}
-      </div>
     </UserProvider>
   );
 }
