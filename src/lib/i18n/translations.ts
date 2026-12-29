@@ -1,8 +1,8 @@
 export type Lang = "ru" | "uz";
 
-export const LANGS: { value: Lang; label: string; flag: string }[] = [
-  { value: "uz", label: "O‘zbekcha", flag: "🇺🇿" },
-  { value: "ru", label: "Русский", flag: "🇷🇺" },
+export const LANGS: { value: Lang; label: string }[] = [
+  { value: "uz", label: "O‘zbekcha" },
+  { value: "ru", label: "Русский" },
 ];
 
 export const DEFAULT_LANG: Lang = "uz";
@@ -59,13 +59,15 @@ const ru: Dict = {
   // бренд / шапка
   "brand.title": "АО ''Ташкентский завод по строительству и ремонту пассажирских вагонов''",
   "shell.home": "Главная",
-  "ny.left": "До Нового {y} года осталось дней: {n}",
+  "ny.left": "До Нового {y} года осталось {n} дней",
+  "ny.leftFew": "До Нового {y} года осталось {n} дня",
   "ny.tomorrow": "Завтра Новый {y} год!",
   "ny.happy": "С Новым {y} годом!",
   "ny.wish": "Желаем всем на заводе здоровья и удачи",
   "shell.myStages": "Мои этапы",
   "shell.logout": "Выйти",
   "shell.menu": "Меню",
+  "shell.language": "Язык",
   "shell.closeMenu": "Закрыть меню",
   "shell.loggedOut": "Вы вышли из системы",
   "shell.copyright": "© 2026 · АО ''Ташкентский завод по строительству и ремонту пассажирских вагонов''",
@@ -833,12 +835,14 @@ const uz: Dict = {
   "brand.title": "''Toshkent yo‘lovchi vagonlarini qurish va ta’mirlash zavodi'' AJ",
   "shell.home": "Bosh sahifa",
   "ny.left": "Yangi {y}-yilga {n} kun qoldi",
+  "ny.leftFew": "Yangi {y}-yilga {n} kun qoldi",
   "ny.tomorrow": "Ertaga Yangi {y}-yil!",
   "ny.happy": "Yangi {y}-yil muborak!",
   "ny.wish": "Zavod jamoasiga sog‘lik va omad tilaymiz",
   "shell.myStages": "Mening bosqichlarim",
   "shell.logout": "Chiqish",
   "shell.menu": "Menyu",
+  "shell.language": "Til",
   "shell.closeMenu": "Menyuni yopish",
   "shell.loggedOut": "Tizimdan chiqdingiz",
   "shell.copyright": "© 2026 · ''Toshkent yo'lovchi vagonlarini qurish va ta'mirlash zavodi'' AJ ",

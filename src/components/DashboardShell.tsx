@@ -1,12 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   AppShell,
   Burger,
-  Drawer,
   Group,
   Text,
   UnstyledButton,
@@ -14,9 +13,10 @@ import {
   Menu,
   rem,
   Box,
+  Portal,
   ScrollArea,
 } from "@mantine/core";
-import { useMediaQuery } from "@mantine/hooks";
+import { useFocusReturn, useFocusTrap, useMediaQuery } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import {
   IconUsers,
@@ -99,91 +99,149 @@ export interface NavItem {
   href: string;
 }
 
-// ── Меню на телефоне ────────────────────────────────────────────────────
-// Обычная выезжающая панель: слева поверх страницы, страница под ней
-// темнеет и стоит на месте. Закрывают ✕, тап по тёмному месту, Esc и
-// выбор раздела. Вид пунктов — globals.css, .m-menu.
-const SLIDE = {
-  in: { transform: "translateX(0)" },
-  out: { transform: "translateX(-100%)" },
-  transitionProperty: "transform",
-};
-
-function MobileMenu({
-  opened,
+// ── Меню на телефоне: бургер и панель, выезжающая слева ─────────────────
+// Панель всегда лежит готовой за левым краем, открытие лишь двигает её
+// (globals.css, .m-nav): Drawer из Mantine собирал меню заново на каждое
+// нажатие, и на слабом телефоне это давало паузу и рывок. Поэтому же
+// состояние живёт здесь: шапка и страница при открытии не перерисовываются,
+// а прокрутку страницы держим отменой жеста, без overflow: hidden.
+// Закрывают ✕, тап по тёмному месту, Esc и выбор раздела.
+function PhoneMenu({
   items,
   pathname,
   label,
   countOf,
+  pendingTotal,
   userName,
   userRole,
-  onClose,
-  menuLabel,
-  closeLabel,
-  copyright,
-  pendingLabel,
 }: {
-  opened: boolean;
   items: NavItem[];
   pathname: string;
   label: (key: string) => string;
   countOf: (key: string) => number;
+  pendingTotal: number;
   userName: string;
   userRole: string;
-  onClose: () => void;
-  menuLabel: string;
-  closeLabel: string;
-  copyright: string;
-  pendingLabel: (n: number) => string;
 }) {
+  const { t } = useI18n();
+  const [opened, setOpened] = useState(false);
+  const close = useCallback(() => setOpened(false), []);
+  const isDesktop = useMediaQuery("(min-width: 48em)");
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLElement>(null);
+  const trapRef = useFocusTrap(opened);
+  useFocusReturn({ opened });
+
   const isActive = (href: string) =>
     href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(href);
 
+  // ушли на другую страницу или экран стал широким — меню закрываем
+  useEffect(close, [pathname, isDesktop, close]);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!opened || !root) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    // прокручивать можно только сам список, и только если он не помещается
+    const hold = (e: Event) => {
+      const list = listRef.current;
+      if (!list?.contains(e.target as Node) || list.scrollHeight <= list.clientHeight) e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    root.addEventListener("touchmove", hold, { passive: false });
+    root.addEventListener("wheel", hold, { passive: false });
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      root.removeEventListener("touchmove", hold);
+      root.removeEventListener("wheel", hold);
+    };
+  }, [opened, close]);
+
   return (
-    <Drawer.Root
-      opened={opened}
-      onClose={onClose}
-      position="left"
-      size={300}
-      transitionProps={{ transition: SLIDE, duration: 250, exitDuration: 200, timingFunction: "ease-out" }}
-    >
-      <Drawer.Overlay backgroundOpacity={0.5} />
-      <Drawer.Content className="m-menu" radius={0} aria-label={menuLabel}>
-        <MenuSnow />
-        <div className="m-menu__top">
-          <div style={{ minWidth: 0 }}>
-            <div className="m-menu__name">{userName}</div>
-            <div className="m-menu__role">{userRole}</div>
+    <>
+      {/* Зона нажатия 44×44 — минимум по Apple HIG. Прежние 28×28 у
+          самого верха экрана в standalone-режиме перехватывала
+          система, и меню не открывалось именно в «приложении». */}
+      <Box hiddenFrom="sm" style={{ position: "relative", flex: "none" }}>
+        <Burger
+          opened={opened}
+          transitionDuration={320}
+          onClick={() => setOpened(true)}
+          aria-expanded={opened}
+          size="md"
+          aria-label={
+            pendingTotal > 0
+              ? `${t("shell.menu")} · ${t("pending.badge", { n: pendingTotal })}`
+              : t("shell.menu")
+          }
+          style={{
+            width: 44,
+            height: 44,
+            position: "relative",
+            zIndex: 2,
+            flex: "none",
+          }}
+        />
+        {/* на телефоне меню спрятано — точка на бургере говорит, что внутри ждут */}
+        {pendingTotal > 0 && (
+          <Box
+            aria-hidden
+            style={{
+              position: "absolute",
+              top: 6,
+              right: 4,
+              width: 11,
+              height: 11,
+              borderRadius: 99,
+              background: "#fa5252",
+              border: "2px solid #fff",
+              zIndex: 3,
+              pointerEvents: "none",
+            }}
+          />
+        )}
+      </Box>
+      <Portal>
+        <div ref={rootRef} className="m-nav" data-open={opened || undefined} inert={!opened}>
+          <div className="m-nav__shade" onClick={close} />
+          <div ref={trapRef} className="m-menu" role="dialog" aria-modal="true" aria-label={t("shell.menu")}>
+            <MenuSnow />
+            <div className="m-menu__top">
+              <div style={{ minWidth: 0 }}>
+                <div className="m-menu__name">{userName}</div>
+                <div className="m-menu__role">{userRole}</div>
+              </div>
+              <button type="button" className="m-menu__close" onClick={close} aria-label={t("shell.closeMenu")}>
+                <IconX size={22} />
+              </button>
+            </div>
+
+            <nav ref={listRef} className="m-menu__list">
+              {items.map((item) => {
+                const active = isActive(item.href);
+                const n = countOf(item.key);
+                return (
+                  <Link
+                    key={item.key}
+                    href={item.href}
+                    className="m-menu__item"
+                    data-active={active || undefined}
+                    aria-current={active ? "page" : undefined}
+                    onClick={close}
+                  >
+                    <span className="m-menu__icon">{ICONS[item.key] ?? <IconBox size={20} />}</span>
+                    <span className="m-menu__label">{label(item.key)}</span>
+                    {n > 0 && <CountDot n={n} label={t("pending.badge", { n })} />}
+                  </Link>
+                );
+              })}
+            </nav>
+
+            <div className="m-menu__foot">{t("shell.copyright")}</div>
           </div>
-          <button type="button" className="m-menu__close" onClick={onClose} aria-label={closeLabel}>
-            <IconX size={22} />
-          </button>
         </div>
-
-        <nav className="m-menu__list">
-          {items.map((item) => {
-            const active = isActive(item.href);
-            const n = countOf(item.key);
-            return (
-              <Link
-                key={item.key}
-                href={item.href}
-                className="m-menu__item"
-                data-active={active || undefined}
-                aria-current={active ? "page" : undefined}
-                onClick={onClose}
-              >
-                <span className="m-menu__icon">{ICONS[item.key] ?? <IconBox size={20} />}</span>
-                <span className="m-menu__label">{label(item.key)}</span>
-                {n > 0 && <CountDot n={n} label={pendingLabel(n)} />}
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="m-menu__foot">{copyright}</div>
-      </Drawer.Content>
-    </Drawer.Root>
+      </Portal>
+    </>
   );
 }
 
@@ -252,30 +310,10 @@ export function DashboardShell({
     .filter(Boolean)
     .join(" ");
 
-  // ── состояние телефонного меню ──
-  const [menuOpen, setMenuOpen] = useState(false);
-  const isDesktop = useMediaQuery("(min-width: 48em)");
-  // ушли на другую страницу или экран стал широким — меню закрываем
-  useEffect(() => setMenuOpen(false), [pathname, isDesktop]);
-
   return (
     <UserProvider user={user}>
       {/* чинит подписку на уведомления, если на сервере сменился VAPID-ключ */}
       <PushAutoHeal />
-      <MobileMenu
-        opened={menuOpen}
-        items={items}
-        pathname={pathname}
-        label={navLabel}
-        countOf={countOf}
-        userName={fullName}
-        userRole={pickName(user.role, lang)}
-        onClose={() => setMenuOpen(false)}
-        menuLabel={t("shell.menu")}
-        closeLabel={t("shell.closeMenu")}
-        copyright={t("shell.copyright")}
-        pendingLabel={(n) => t("pending.badge", { n })}
-      />
       <AppShell
         header={{ height: 64 }}
         navbar={{
@@ -297,52 +335,20 @@ export function DashboardShell({
         >
           <Group h="100%" px={{ base: "xs", sm: "lg" }} justify="space-between" wrap="nowrap">
             <Group gap="sm" wrap="nowrap">
-              {/* Зона нажатия 44×44 — минимум по Apple HIG. Прежние 28×28 у
-                  самого верха экрана в standalone-режиме перехватывала
-                  система, и меню не открывалось именно в «приложении». */}
-              <Box hiddenFrom="sm" style={{ position: "relative", flex: "none" }}>
-                <Burger
-                  opened={false}
-                  onClick={() => setMenuOpen(true)}
-                  aria-expanded={menuOpen}
-                  size="md"
-                  aria-label={
-                    pendingTotal > 0
-                      ? `${t("shell.menu")} · ${t("pending.badge", { n: pendingTotal })}`
-                      : t("shell.menu")
-                  }
-                  style={{
-                    width: 44,
-                    height: 44,
-                    position: "relative",
-                    zIndex: 2,
-                    flex: "none",
-                  }}
-                />
-                {/* на телефоне меню спрятано — точка на бургере говорит, что внутри ждут */}
-                {pendingTotal > 0 && (
-                  <Box
-                    aria-hidden
-                    style={{
-                      position: "absolute",
-                      top: 6,
-                      right: 4,
-                      width: 11,
-                      height: 11,
-                      borderRadius: 99,
-                      background: "#fa5252",
-                      border: "2px solid #fff",
-                      zIndex: 3,
-                      pointerEvents: "none",
-                    }}
-                  />
-                )}
-              </Box>
+              <PhoneMenu
+                items={items}
+                pathname={pathname}
+                label={navLabel}
+                countOf={countOf}
+                pendingTotal={pendingTotal}
+                userName={fullName}
+                userRole={pickName(user.role, lang)}
+              />
               <LogoCap><Logo height={40} /></LogoCap>
             </Group>
 
             <Group gap="sm" wrap="nowrap">
-            <LanguageSwitcher compact />
+            <LanguageSwitcher />
             <Menu shadow="md" width={220} position="bottom-end">
               <Menu.Target>
                 <UnstyledButton>

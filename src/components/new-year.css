@@ -250,6 +250,11 @@
 .m-menu .ny-side__land {
   width: 100%;
 }
+/* меню закрыто — снег в нём стоит и не тратит батарею */
+.m-nav:not([data-open]) .ny-snow i,
+.m-nav:not([data-open]) .ny-snow i::before {
+  animation-play-state: paused;
+}
 /* под подписью снег темнее, чтобы её было видно */
 .ny-side__land::after {
   content: "";

@@ -48,7 +48,9 @@ export function NewYearBanner() {
   const { t } = useI18n();
   const ny = useNewYear();
   if (!ny) return null;
-  const key = ny.days === 0 ? "ny.happy" : ny.days === 1 ? "ny.tomorrow" : "ny.left";
+  // «2–4 дня», но «5–12 дней»: больше 12 не бывает, украшение включается 20 декабря
+  const key =
+    ny.days === 0 ? "ny.happy" : ny.days === 1 ? "ny.tomorrow" : ny.days < 5 ? "ny.leftFew" : "ny.left";
   return (
     <section className="ny-banner">
       <div className="ny-banner__train"><Train year={ny.year} /></div>
