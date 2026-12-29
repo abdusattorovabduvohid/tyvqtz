@@ -1,7 +1,7 @@
 "use client";
 
 import "./new-year.css";
-import { useEffect, useState } from "react";
+import { createContext, use, useMemo, useState } from "react";
 import { newYear, type NewYear } from "@/lib/new-year";
 import { useI18n } from "./I18nProvider";
 
@@ -10,11 +10,25 @@ import { useI18n } from "./I18nProvider";
 // ничего трёхмерного не считает: двигаются только transform и opacity.
 // Всё это украшение: клики проходят насквозь, читалка экрана его не видит.
 
-/** Дату смотрим уже в браузере: страница входа собрана заранее. */
-export function useNewYear(): NewYear | null {
-  const [ny, setNy] = useState<NewYear | null>(null);
-  useEffect(() => setNy(newYear()), []);
-  return ny;
+const Ctx = createContext<{ ny: NewYear | null; show: (on: boolean) => void }>({ ny: null, show: () => {} });
+
+/** initial приходит с сервера: включено ли оформление (app/layout.tsx). */
+export function NewYearProvider({ initial, children }: { initial: NewYear | null; children: React.ReactNode }) {
+  const [ny, setNy] = useState(initial);
+  const value = useMemo(() => ({ ny, show: (on: boolean) => setNy(on ? newYear() : null) }), [ny]);
+  return <Ctx value={value}>{children}</Ctx>;
+}
+
+const useNewYear = () => use(Ctx).ny;
+
+/** Панель контроля: показать или убрать у себя сразу, без перезагрузки. */
+export const useShowNewYear = () => use(Ctx).show;
+
+/** Окончание для русского: 1 и 21 день, 2–4 дня, 5–20 дней. Включить могут и за месяц. */
+function leftKey(n: number) {
+  const a = n % 10, b = n % 100;
+  if (a === 1 && b !== 11) return "ny.leftOne";
+  return a >= 2 && a <= 4 && (b < 12 || b > 14) ? "ny.leftFew" : "ny.left";
 }
 
 const Snow = () => <span className="ny-snow" aria-hidden="true"><i /><i /><i /></span>;
@@ -48,9 +62,7 @@ export function NewYearBanner() {
   const { t } = useI18n();
   const ny = useNewYear();
   if (!ny) return null;
-  // «2–4 дня», но «5–12 дней»: больше 12 не бывает, украшение включается 20 декабря
-  const key =
-    ny.days === 0 ? "ny.happy" : ny.days === 1 ? "ny.tomorrow" : ny.days < 5 ? "ny.leftFew" : "ny.left";
+  const key = ny.days === 0 ? "ny.happy" : ny.days === 1 ? "ny.tomorrow" : leftKey(ny.days);
   return (
     <section className="ny-banner">
       <div className="ny-banner__train"><Train year={ny.year} /></div>

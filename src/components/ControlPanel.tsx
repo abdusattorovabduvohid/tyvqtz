@@ -24,6 +24,7 @@ import { notifications } from "@mantine/notifications";
 import {
   IconAlertTriangle,
   IconBell,
+  IconChristmasTree,
   IconDatabase,
   IconDeviceMobile,
   IconEye,
@@ -32,6 +33,7 @@ import {
 } from "@tabler/icons-react";
 import { apiFetch, showError, showLoadError } from "@/lib/client";
 import { useI18n } from "@/components/I18nProvider";
+import { useShowNewYear } from "@/components/NewYear";
 
 type PresenceState = "online" | "idle" | "offline";
 
@@ -100,6 +102,8 @@ interface DeviceRow {
 
 interface ControlData {
   siteEnabled: boolean;
+  // новогоднее оформление сайта
+  newYear: boolean;
   devices: {
     // попытки войти под чужой учёткой — ждут решения суперадмина
     pending: DeviceRow[];
@@ -207,6 +211,21 @@ export function ControlPanel({ meId }: { meId: string }) {
         message: enabled ? t("control.siteOnDone") : t("control.siteOffDone"),
       });
       await load();
+    } catch (e) {
+      showError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const showNewYear = useShowNewYear();
+  async function toggleNewYear(enabled: boolean) {
+    setBusy(true);
+    try {
+      await apiFetch("/api/control/new-year", { method: "POST", body: JSON.stringify({ enabled }) });
+      showNewYear(enabled);
+      setData((d) => d && { ...d, newYear: enabled });
+      notifications.show({ color: "teal", message: t(enabled ? "control.nyOnDone" : "control.nyOffDone") });
     } catch (e) {
       showError(e);
     } finally {
@@ -492,6 +511,24 @@ export function ControlPanel({ meId }: { meId: string }) {
           </Text>
         </Card>
       </SimpleGrid>
+
+      {/* ── Новогоднее оформление ── */}
+      <Card withBorder radius="md" padding="sm">
+        <Group gap="sm" wrap="nowrap">
+          <IconChristmasTree size={22} color="var(--mantine-color-green-7)" style={{ flex: "none" }} />
+          <Box style={{ flex: 1, minWidth: 0 }}>
+            <Text size="sm" fw={600}>{t("control.ny")}</Text>
+            <Text size="xs" c="dimmed">{t(data.newYear ? "control.nyOnHint" : "control.nyOffHint")}</Text>
+          </Box>
+          <Switch
+            size="lg"
+            checked={data.newYear}
+            disabled={busy}
+            onChange={(e) => toggleNewYear(e.currentTarget.checked)}
+            aria-label={t("control.ny")}
+          />
+        </Group>
+      </Card>
 
       {/* ── Бэкап ── */}
       <Card withBorder radius="md" padding="sm">

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { handleError, requireSuperAdmin } from "@/lib/api";
 import { presenceOf, ONLINE_MIN, IDLE_MIN } from "@/lib/presence";
-import { getSetting, isSiteEnabled, LAST_BACKUP_AT } from "@/lib/settings";
+import { getSetting, isFestive, isSiteEnabled, LAST_BACKUP_AT, NEW_YEAR } from "@/lib/settings";
 import { BACKUP_STALE_MS, LAST_BACKUP_INFO, parseBackupInfo } from "@/lib/backup";
 import { NOTIFICATIONS_ENABLED } from "@/lib/features";
 import { telegramWebhookHealth } from "@/lib/notify";
@@ -35,6 +35,7 @@ export async function GET() {
       activeDevices,
       adminDevices,
       backupInfo,
+      festive,
     ] = await Promise.all([
         isSiteEnabled(),
         getSetting(LAST_BACKUP_AT),
@@ -102,6 +103,7 @@ export async function GET() {
           select: { userId: true, deviceId: true, usedByAdminId: true },
         }),
         getSetting(LAST_BACKUP_INFO),
+        getSetting(NEW_YEAR),
       ]);
 
     // Здоровье уведомлений: сколько застряло в очереди, по скольким сдались
@@ -193,6 +195,7 @@ export async function GET() {
 
     return NextResponse.json({
       siteEnabled,
+      newYear: isFestive(festive),
       lastBackupAt: lastBackup,
       // что восстановилось при ночной проверке и не пора ли бить тревогу
       lastBackupInfo: parseBackupInfo(backupInfo),

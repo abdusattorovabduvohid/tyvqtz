@@ -17,6 +17,9 @@ import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import { PwaResumeGuard } from "@/components/PwaResumeGuard";
 import { getLang } from "@/lib/i18n/server";
 import { siteUrl } from "@/lib/site";
+import { isNewYearOn } from "@/lib/settings";
+import { newYear } from "@/lib/new-year";
+import { NewYearProvider } from "@/components/NewYear";
 
 // Шрифт интерфейса. Manrope — с кириллицей и латиницей (oʻ, gʻ), цифры
 // одинаковой ширины (tabular-nums в globals.css) — числа в таблицах и
@@ -112,7 +115,7 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const lang = await getLang();
+  const [lang, festive] = await Promise.all([getLang(), isNewYearOn()]);
   return (
     <html lang={lang} {...mantineHtmlProps} className={manrope.variable}>
       <head>
@@ -126,7 +129,9 @@ export default async function RootLayout({
               больше трёх сразу не копим. Вид — globals.css, .mantine-Notification-* */}
           <Notifications position="top-center" limit={3} autoClose={4000} transitionDuration={420} />
           <I18nProvider initialLang={lang}>
-            <ModalsProvider>{children}</ModalsProvider>
+            <NewYearProvider initial={festive ? newYear() : null}>
+              <ModalsProvider>{children}</ModalsProvider>
+            </NewYearProvider>
           </I18nProvider>
         </MantineProvider>
       </body>
