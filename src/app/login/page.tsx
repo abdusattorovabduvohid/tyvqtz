@@ -218,18 +218,10 @@ function LoginContent() {
               <LogoCap><Logo height={104} style={{ height: "clamp(76px, 24vw, 104px)" }} /></LogoCap>
             </div>
 
-            <Text
-              fw={700}
-              size="xs"
-              tt="uppercase"
-              mt="sm"
-              style={{ letterSpacing: 2, color: "#2f66c9" }}
-            >
-              O‘zbekiston temir yo‘llari
-            </Text>
             <Title
               order={3}
               ta="center"
+              mt="sm"
               style={{ lineHeight: 1.25, color: "#122c5c", maxWidth: 360 }}
             >
               {t("brand.title")}
